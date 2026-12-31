@@ -2,6 +2,8 @@
 
 # RouteLens
 
+![RouteLens — Firewall Sandbox & Auditor](docs/banner.svg)
+
 ![100% Client-Side](https://img.shields.io/badge/privacy-100%25%20client--side-10b981)
 ![Formats](https://img.shields.io/badge/formats-MikroTik%20%7C%20iptables%20%7C%20nftables%20%7C%20UFW-06b6d4)
 ![Languages](https://img.shields.io/badge/i18n-EN%20%7C%20RU-6366f1)
@@ -22,6 +24,17 @@
 - **IP Anonymizer ("Mask IPs"):** deterministically replaces real public IPs with RFC 5737 test ranges before sharing configs in chats or forums.
 - **Safe CLI Patch Generator:** exports ready-to-paste commands from Pre-Flight with `Safe Mode (Ctrl+X)`, `iptables-apply`, and `nft -c` safety reminders.
 - **Built-in RU / EN i18n:** auto-detects browser language with a manual `RU | EN` toggle in the header.
+
+## Why RouteLens? (Comparison)
+
+| Tool | Browser / Local | Formats | Packet Sim + NAT | Security Audit | Pre-Flight Diff + CLI Patch | Mask IPs |
+|---|:---:|---|:---:|:---:|:---:|:---:|
+| **`routeros-firewall-visualizer`** | Yes | MikroTik only | No (diagram only) | No | No | No |
+| **`iptables-sim`** | Yes | `iptables` only | Basic (learning) | No | No | No |
+| **`iptables_interactive_scheme`** | Yes | `iptables` only | No (cheat sheet) | No | No | No |
+| **`fwscope`** | Offline | `nftables`, OpenWrt, UFW | Partial (`what-if`) | Basic | No patches | No |
+| **Tufin / AlgoSec / FireMon** | Enterprise server | Cisco, Fortinet, Palo Alto | Yes | Yes | Yes ($30k+/yr) | — |
+| **RouteLens** | **Yes (100% local)** | **MikroTik, `iptables`, `nftables`, `UFW`** | **Yes (with NAT)** | **Yes** | **Yes** | **Yes** |
 
 ## How to Load Your Own Config (Step-by-Step)
 
