@@ -1,4 +1,5 @@
 import { matchIpSpec, matchPortSpec } from './ip';
+import type { Locale } from '../i18n';
 import type {
   FirewallRule,
   ParsedConfig,
@@ -85,45 +86,79 @@ function evaluateRule(
   rule: FirewallRule,
   pkt: TestPacket,
   outInterface: string | undefined,
-  isDstNatted: boolean
+  isDstNatted: boolean,
+  locale: Locale
 ): { matched: boolean; reasons: string[] } {
+  const en = locale === 'en';
   const reasons: string[] = [];
 
   if (rule.inInterface && !matchInterface(pkt.inInterface, rule.inInterface)) {
     reasons.push(`in-interface=${rule.inInterface} ≠ ${pkt.inInterface}`);
   }
   if (rule.inInterfaceList && !matchInterfaceList(config, pkt.inInterface, rule.inInterfaceList)) {
-    reasons.push(`in-interface-list=${rule.inInterfaceList} не включает ${pkt.inInterface}`);
+    reasons.push(
+      en
+        ? `in-interface-list=${rule.inInterfaceList} excludes ${pkt.inInterface}`
+        : `in-interface-list=${rule.inInterfaceList} не включает ${pkt.inInterface}`
+    );
   }
   if (rule.outInterface && !matchInterface(outInterface, rule.outInterface)) {
     reasons.push(`out-interface=${rule.outInterface} ≠ ${outInterface ?? '—'}`);
   }
   if (rule.outInterfaceList && !matchInterfaceList(config, outInterface, rule.outInterfaceList)) {
-    reasons.push(`out-interface-list=${rule.outInterfaceList} не включает ${outInterface ?? '—'}`);
+    reasons.push(
+      en
+        ? `out-interface-list=${rule.outInterfaceList} excludes ${outInterface ?? '—'}`
+        : `out-interface-list=${rule.outInterfaceList} не включает ${outInterface ?? '—'}`
+    );
   }
   if (rule.protocol && rule.protocol !== 'all' && rule.protocol !== pkt.protocol) {
     reasons.push(`protocol=${rule.protocol} ≠ ${pkt.protocol}`);
   }
   if (rule.srcAddress && !matchIpSpec(pkt.srcIp, rule.srcAddress)) {
-    reasons.push(`src-address=${rule.srcAddress} не совпал с ${pkt.srcIp}`);
+    reasons.push(
+      en
+        ? `src-address=${rule.srcAddress} does not match ${pkt.srcIp}`
+        : `src-address=${rule.srcAddress} не совпал с ${pkt.srcIp}`
+    );
   }
   if (rule.dstAddress && !matchIpSpec(pkt.dstIp, rule.dstAddress)) {
-    reasons.push(`dst-address=${rule.dstAddress} не совпал с ${pkt.dstIp}`);
+    reasons.push(
+      en
+        ? `dst-address=${rule.dstAddress} does not match ${pkt.dstIp}`
+        : `dst-address=${rule.dstAddress} не совпал с ${pkt.dstIp}`
+    );
   }
   if (rule.srcAddressList && !matchAddressList(config, pkt.srcIp, rule.srcAddressList)) {
-    reasons.push(`src-address-list=${rule.srcAddressList} не содержит ${pkt.srcIp}`);
+    reasons.push(
+      en
+        ? `src-address-list=${rule.srcAddressList} does not contain ${pkt.srcIp}`
+        : `src-address-list=${rule.srcAddressList} не содержит ${pkt.srcIp}`
+    );
   }
   if (rule.dstAddressList && !matchAddressList(config, pkt.dstIp, rule.dstAddressList)) {
-    reasons.push(`dst-address-list=${rule.dstAddressList} не содержит ${pkt.dstIp}`);
+    reasons.push(
+      en
+        ? `dst-address-list=${rule.dstAddressList} does not contain ${pkt.dstIp}`
+        : `dst-address-list=${rule.dstAddressList} не содержит ${pkt.dstIp}`
+    );
   }
   if (rule.srcPort) {
     if (pkt.protocol === 'icmp' || !matchPortSpec(pkt.srcPort, rule.srcPort)) {
-      reasons.push(`src-port=${rule.srcPort} не совпал с ${pkt.srcPort}`);
+      reasons.push(
+        en
+          ? `src-port=${rule.srcPort} does not match ${pkt.srcPort}`
+          : `src-port=${rule.srcPort} не совпал с ${pkt.srcPort}`
+      );
     }
   }
   if (rule.dstPort) {
     if (pkt.protocol === 'icmp' || !matchPortSpec(pkt.dstPort, rule.dstPort)) {
-      reasons.push(`dst-port=${rule.dstPort} не совпал с ${pkt.dstPort}`);
+      reasons.push(
+        en
+          ? `dst-port=${rule.dstPort} does not match ${pkt.dstPort}`
+          : `dst-port=${rule.dstPort} не совпал с ${pkt.dstPort}`
+      );
     }
   }
   if (rule.connectionState && !matchConnectionState(pkt.connectionState, rule.connectionState)) {
@@ -131,13 +166,18 @@ function evaluateRule(
   }
   if (rule.connectionNatState && !matchNatState(isDstNatted, rule.connectionNatState)) {
     reasons.push(
-      `connection-nat-state=${rule.connectionNatState} (пакет ${isDstNatted ? 'с dst-nat' : 'без dst-nat'})`
+      en
+        ? `connection-nat-state=${rule.connectionNatState} (packet ${isDstNatted ? 'is dst-natted' : 'is not dst-natted'})`
+        : `connection-nat-state=${rule.connectionNatState} (пакет ${isDstNatted ? 'с dst-nat' : 'без dst-nat'})`
     );
   }
 
   return {
     matched: reasons.length === 0,
-    reasons: reasons.length === 0 ? ['Все условия правила совпали'] : reasons,
+    reasons:
+      reasons.length === 0
+        ? [en ? 'All rule conditions matched' : 'Все условия правила совпали']
+        : reasons,
   };
 }
 
@@ -154,7 +194,12 @@ function decideOutInterface(config: ParsedConfig, pkt: TestPacket): string | und
   return config.interfaces.find((i) => i !== pkt.inInterface) ?? config.interfaces[0];
 }
 
-export function simulatePacket(config: ParsedConfig, originalPacket: TestPacket): SimulationResult {
+export function simulatePacket(
+  config: ParsedConfig,
+  originalPacket: TestPacket,
+  locale: Locale = 'ru'
+): SimulationResult {
+  const en = locale === 'en';
   const pkt: TestPacket = { ...originalPacket };
   const stages: StageTrace[] = [];
   const natApplied: { dstNat?: string; srcNat?: string } = {};
@@ -165,28 +210,42 @@ export function simulatePacket(config: ParsedConfig, originalPacket: TestPacket)
   let rawDropped: FirewallRule | undefined;
   for (const rule of config.rules.raw.filter((r) => r.chain === 'prerouting')) {
     if (rule.disabled) {
-      rawSteps.push({ rule, status: 'DISABLED', reasons: ['Правило отключено (disabled=yes)'] });
+      rawSteps.push({
+        rule,
+        status: 'DISABLED',
+        reasons: [en ? 'Rule disabled (disabled=yes)' : 'Правило отключено (disabled=yes)'],
+      });
       continue;
     }
-    const ev = evaluateRule(config, rule, pkt, undefined, false);
+    const ev = evaluateRule(config, rule, pkt, undefined, false, locale);
     if (!ev.matched) {
       rawSteps.push({ rule, status: 'SKIP', reasons: ev.reasons });
       continue;
     }
     if (rule.action === 'drop') {
-      rawSteps.push({ rule, status: 'MATCH', reasons: ev.reasons, effect: 'Пакет отброшен в RAW' });
+      rawSteps.push({
+        rule,
+        status: 'MATCH',
+        reasons: ev.reasons,
+        effect: en ? 'Packet dropped in RAW' : 'Пакет отброшен в RAW',
+      });
       rawDropped = rule;
       break;
     }
     if (rule.action === 'accept') {
-      rawSteps.push({ rule, status: 'MATCH', reasons: ev.reasons, effect: 'Выход из RAW → дальше' });
+      rawSteps.push({
+        rule,
+        status: 'MATCH',
+        reasons: ev.reasons,
+        effect: en ? 'Exit RAW → continue' : 'Выход из RAW → дальше',
+      });
       break;
     }
     rawSteps.push({
       rule,
       status: 'MATCH_PASSTHROUGH',
       reasons: ev.reasons,
-      effect: `Действие ${rule.action} (пакет идёт дальше)`,
+      effect: en ? `Action ${rule.action} (pass-through)` : `Действие ${rule.action} (пакет идёт дальше)`,
     });
   }
   stages.push({
@@ -194,10 +253,10 @@ export function simulatePacket(config: ParsedConfig, originalPacket: TestPacket)
     title: 'RAW (prerouting)',
     chain: 'prerouting',
     summary: rawDropped
-      ? `Отброшен правилом #${rawDropped.index}`
+      ? en ? `Dropped by rule #${rawDropped.index}` : `Отброшен правилом #${rawDropped.index}`
       : config.rules.raw.length === 0
-      ? 'Правил нет — пропуск'
-      : 'Пройден успешно',
+      ? en ? 'No rules — skipped' : 'Правил нет — пропуск'
+      : en ? 'Passed' : 'Пройден успешно',
     steps: rawSteps,
   });
 
@@ -215,13 +274,17 @@ export function simulatePacket(config: ParsedConfig, originalPacket: TestPacket)
 
   // 2. NAT (dstnat)
   const dstNatSteps: RuleEvalStep[] = [];
-  let dstNatSummary = 'Без изменений';
+  let dstNatSummary = en ? 'No changes' : 'Без изменений';
   for (const rule of config.rules.nat.filter((r) => r.chain === 'dstnat')) {
     if (rule.disabled) {
-      dstNatSteps.push({ rule, status: 'DISABLED', reasons: ['Правило отключено (disabled=yes)'] });
+      dstNatSteps.push({
+        rule,
+        status: 'DISABLED',
+        reasons: [en ? 'Rule disabled (disabled=yes)' : 'Правило отключено (disabled=yes)'],
+      });
       continue;
     }
-    const ev = evaluateRule(config, rule, pkt, undefined, isDstNatted);
+    const ev = evaluateRule(config, rule, pkt, undefined, isDstNatted, locale);
     if (!ev.matched) {
       dstNatSteps.push({ rule, status: 'SKIP', reasons: ev.reasons });
       continue;
@@ -241,7 +304,7 @@ export function simulatePacket(config: ParsedConfig, originalPacket: TestPacket)
       const newDst = `${pkt.dstIp}${pkt.protocol !== 'icmp' ? `:${pkt.dstPort}` : ''}`;
       isDstNatted = true;
       natApplied.dstNat = `${oldDst} → ${newDst}`;
-      dstNatSummary = `Проброс ${natApplied.dstNat}`;
+      dstNatSummary = en ? `Forwarded ${natApplied.dstNat}` : `Проброс ${natApplied.dstNat}`;
       dstNatSteps.push({
         rule,
         status: 'MATCH',
@@ -251,7 +314,12 @@ export function simulatePacket(config: ParsedConfig, originalPacket: TestPacket)
       break;
     }
     if (rule.action === 'accept') {
-      dstNatSteps.push({ rule, status: 'MATCH', reasons: ev.reasons, effect: 'Без NAT → выход из dstnat' });
+      dstNatSteps.push({
+        rule,
+        status: 'MATCH',
+        reasons: ev.reasons,
+        effect: en ? 'No NAT → exit dstnat' : 'Без NAT → выход из dstnat',
+      });
       break;
     }
     dstNatSteps.push({ rule, status: 'MATCH_PASSTHROUGH', reasons: ev.reasons, effect: rule.action });
@@ -270,10 +338,14 @@ export function simulatePacket(config: ParsedConfig, originalPacket: TestPacket)
   const outInterface = routeType === 'forward' ? decideOutInterface(config, pkt) : undefined;
   stages.push({
     id: 'routing',
-    title: 'Маршрутизация',
+    title: en ? 'Routing Decision' : 'Маршрутизация',
     summary:
       routeType === 'input'
-        ? `Назначен самому роутеру (${pkt.dstIp}) → цепочка input`
+        ? en
+          ? `Destined for router (${pkt.dstIp}) → input chain`
+          : `Назначен самому роутеру (${pkt.dstIp}) → цепочка input`
+        : en
+        ? `Transit through router → out: ${outInterface ?? '—'} → forward chain`
         : `Транзит через роутер → out: ${outInterface ?? '—'} → цепочка forward`,
     steps: [],
   });
@@ -288,28 +360,47 @@ export function simulatePacket(config: ParsedConfig, originalPacket: TestPacket)
     const chainRules = config.rules.filter.filter((r) => r.chain === chainName);
     for (const rule of chainRules) {
       if (rule.disabled) {
-        filterSteps.push({ rule, status: 'DISABLED', reasons: ['Правило отключено (disabled=yes)'] });
+        filterSteps.push({
+          rule,
+          status: 'DISABLED',
+          reasons: [en ? 'Rule disabled (disabled=yes)' : 'Правило отключено (disabled=yes)'],
+        });
         continue;
       }
-      const ev = evaluateRule(config, rule, pkt, outInterface, isDstNatted);
+      const ev = evaluateRule(config, rule, pkt, outInterface, isDstNatted, locale);
       if (!ev.matched) {
         filterSteps.push({ rule, status: 'SKIP', reasons: ev.reasons });
         continue;
       }
       if (rule.action === 'accept') {
-        filterSteps.push({ rule, status: 'MATCH', reasons: ev.reasons, effect: 'Пакет разрешён (ACCEPT)' });
+        filterSteps.push({
+          rule,
+          status: 'MATCH',
+          reasons: ev.reasons,
+          effect: en ? 'Packet allowed (ACCEPT)' : 'Пакет разрешён (ACCEPT)',
+        });
         filterVerdict = 'ACCEPT';
         decidingRule = rule;
         return true;
       }
       if (rule.action === 'drop' || rule.action === 'tarpit') {
-        filterSteps.push({ rule, status: 'MATCH', reasons: ev.reasons, effect: 'Пакет отброшен (DROP)' });
+        filterSteps.push({
+          rule,
+          status: 'MATCH',
+          reasons: ev.reasons,
+          effect: en ? 'Packet dropped (DROP)' : 'Пакет отброшен (DROP)',
+        });
         filterVerdict = 'DROP';
         decidingRule = rule;
         return true;
       }
       if (rule.action === 'reject') {
-        filterSteps.push({ rule, status: 'MATCH', reasons: ev.reasons, effect: 'Пакет отклонён (REJECT)' });
+        filterSteps.push({
+          rule,
+          status: 'MATCH',
+          reasons: ev.reasons,
+          effect: en ? 'Packet rejected (REJECT)' : 'Пакет отклонён (REJECT)',
+        });
         filterVerdict = 'REJECT';
         decidingRule = rule;
         return true;
@@ -319,19 +410,27 @@ export function simulatePacket(config: ParsedConfig, originalPacket: TestPacket)
           rule,
           status: 'MATCH_PASSTHROUGH',
           reasons: ev.reasons,
-          effect: `Переход в цепочку ${rule.jumpTarget}`,
+          effect: en ? `Jump to chain ${rule.jumpTarget}` : `Переход в цепочку ${rule.jumpTarget}`,
         });
         if (runFilterChain(rule.jumpTarget, depth + 1)) return true;
         continue;
       }
       if (rule.action === 'return') {
-        filterSteps.push({ rule, status: 'MATCH_PASSTHROUGH', reasons: ev.reasons, effect: 'Возврат из цепочки' });
+        filterSteps.push({
+          rule,
+          status: 'MATCH_PASSTHROUGH',
+          reasons: ev.reasons,
+          effect: en ? 'Return from chain' : 'Возврат из цепочки',
+        });
         return false;
       }
-      // fasttrack-connection, log, passthrough и др. — пакет продолжает идти по цепочке
       const note =
         rule.action === 'fasttrack-connection'
-          ? 'Помечен FastTrack (пакет идёт к следующему правилу)'
+          ? en
+            ? 'Marked FastTrack (packet continues to next rule)'
+            : 'Помечен FastTrack (пакет идёт к следующему правилу)'
+          : en
+          ? `Action ${rule.action} (pass-through)`
           : `Действие ${rule.action} (пакет идёт дальше)`;
       filterSteps.push({ rule, status: 'MATCH_PASSTHROUGH', reasons: ev.reasons, effect: note });
     }
@@ -352,9 +451,15 @@ export function simulatePacket(config: ParsedConfig, originalPacket: TestPacket)
     chain: routeType,
     summary:
       decidingRule === 'IMPLICIT_DEFAULT_DROP'
-        ? 'Ни одно правило не сработало → политика по умолчанию DROP'
+        ? en
+          ? 'No rule matched → default policy DROP'
+          : 'Ни одно правило не сработало → политика по умолчанию DROP'
         : decidingRule === 'IMPLICIT_DEFAULT_ACCEPT'
-        ? 'Ни одно правило не сработало → политика по умолчанию ACCEPT'
+        ? en
+          ? 'No rule matched → default policy ACCEPT'
+          : 'Ни одно правило не сработало → политика по умолчанию ACCEPT'
+        : en
+        ? `${filterVerdict} by rule #${decidingRule?.index}`
         : `${filterVerdict} правилом #${decidingRule?.index}`,
     steps: filterSteps,
   });
@@ -362,13 +467,17 @@ export function simulatePacket(config: ParsedConfig, originalPacket: TestPacket)
   // 5. NAT (srcnat) — только для транзитного разрешённого трафика
   if (routeType === 'forward' && filterVerdict === 'ACCEPT') {
     const srcNatSteps: RuleEvalStep[] = [];
-    let srcNatSummary = 'Без изменений';
+    let srcNatSummary = en ? 'No changes' : 'Без изменений';
     for (const rule of config.rules.nat.filter((r) => r.chain === 'srcnat')) {
       if (rule.disabled) {
-        srcNatSteps.push({ rule, status: 'DISABLED', reasons: ['Правило отключено (disabled=yes)'] });
+        srcNatSteps.push({
+          rule,
+          status: 'DISABLED',
+          reasons: [en ? 'Rule disabled (disabled=yes)' : 'Правило отключено (disabled=yes)'],
+        });
         continue;
       }
-      const ev = evaluateRule(config, rule, pkt, outInterface, isDstNatted);
+      const ev = evaluateRule(config, rule, pkt, outInterface, isDstNatted, locale);
       if (!ev.matched) {
         srcNatSteps.push({ rule, status: 'SKIP', reasons: ev.reasons });
         continue;

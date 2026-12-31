@@ -3,8 +3,10 @@ import { RotateCcw, Trash2, FileCode2, AlertTriangle, EyeOff, Copy, Check } from
 import { anonymizeConfig } from '../engine/anonymizer';
 import { FORMAT_LABELS } from '../engine/parseAny';
 import type { ParsedConfig } from '../engine/types';
+import { TRANSLATIONS, type Locale } from '../i18n';
 
 interface ConfigEditorProps {
+  locale: Locale;
   value: string;
   onChange: (val: string) => void;
   parsed: ParsedConfig;
@@ -13,7 +15,8 @@ interface ConfigEditorProps {
   onOpenHelp: () => void;
 }
 
-export function ConfigEditor({ value, onChange, parsed, onReset, onClear, onOpenHelp }: ConfigEditorProps) {
+export function ConfigEditor({ locale, value, onChange, parsed, onReset, onClear, onOpenHelp }: ConfigEditorProps) {
+  const t = TRANSLATIONS[locale];
   const [maskMessage, setMaskMessage] = useState<string | null>(null);
   const [prevBeforeMask, setPrevBeforeMask] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -21,12 +24,12 @@ export function ConfigEditor({ value, onChange, parsed, onReset, onClear, onOpen
   const handleAnonymize = () => {
     const res = anonymizeConfig(value, { maskPrivate: false });
     if (res.mappings.length === 0) {
-      setMaskMessage('Публичных IP для замены не найдено (RFC 5737 и локальные адреса сохранены).');
+      setMaskMessage(t.maskNotFound);
       return;
     }
     setPrevBeforeMask(value);
     onChange(res.text);
-    setMaskMessage(`Замаскировано публичных IP: ${res.mappings.length}. Теперь конфиг безопасен для отправки в чат или на форум.`);
+    setMaskMessage(t.maskDone(res.mappings.length));
   };
 
   const handleUndoMask = () => {
@@ -52,40 +55,40 @@ export function ConfigEditor({ value, onChange, parsed, onReset, onClear, onOpen
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
           <FileCode2 className="w-4 h-4 text-cyan-400" />
-          <span>Конфиг фаервола</span>
+          <span>{t.configTitle}</span>
           <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-            Авто: {FORMAT_LABELS[parsed.format]}
+            {t.autoPrefix} {FORMAT_LABELS[parsed.format]}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             onClick={handleAnonymize}
             className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/35 cursor-pointer"
-            title="Заменить реальные публичные IP на тестовые RFC 5737"
+            title={t.maskIpTitle}
           >
             <EyeOff className="w-3 h-3" />
-            Замазать IP
+            {t.maskIp}
           </button>
           <button
             onClick={handleCopy}
             className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
-            title="Скопировать конфиг"
+            title={t.copyConfigTitle}
           >
             {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-            {copied ? 'Готово' : 'Копия'}
+            {copied ? t.copied : t.copy}
           </button>
           <button
             onClick={onReset}
             className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
-            title="Сбросить к текущему демо"
+            title={t.resetTitle}
           >
             <RotateCcw className="w-3 h-3" />
-            Сброс
+            {t.reset}
           </button>
           <button
             onClick={onClear}
             className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md bg-slate-800 hover:bg-rose-950/60 text-slate-400 hover:text-rose-300 border border-slate-700 cursor-pointer"
-            title="Очистить"
+            title={t.clearTitle}
           >
             <Trash2 className="w-3 h-3" />
           </button>
@@ -93,16 +96,17 @@ export function ConfigEditor({ value, onChange, parsed, onReset, onClear, onOpen
       </div>
 
       <p className="text-[11px] text-slate-400 leading-relaxed">
-        Поддерживаются <code className="text-cyan-300 font-mono">MikroTik /export</code>,{' '}
+        {t.configHintStart}{' '}
+        <code className="text-cyan-300 font-mono">MikroTik /export</code>,{' '}
         <code className="text-cyan-300 font-mono">iptables-save</code>,{' '}
-        <code className="text-cyan-300 font-mono">nft list ruleset</code> и{' '}
+        <code className="text-cyan-300 font-mono">nft list ruleset</code>,{' '}
         <code className="text-cyan-300 font-mono">ufw status verbose</code>.{' '}
         <button
           type="button"
           onClick={onOpenHelp}
           className="text-cyan-400 hover:text-cyan-300 underline cursor-pointer"
         >
-          Как выгрузить?
+          {t.configHintLink}
         </button>
       </p>
 
@@ -115,7 +119,7 @@ export function ConfigEditor({ value, onChange, parsed, onReset, onClear, onOpen
               onClick={handleUndoMask}
               className="shrink-0 underline text-emerald-300 hover:text-white cursor-pointer"
             >
-              Отменить
+              {t.undo}
             </button>
           )}
         </div>
@@ -125,7 +129,7 @@ export function ConfigEditor({ value, onChange, parsed, onReset, onClear, onOpen
         value={value}
         onChange={(e) => onChange(e.target.value)}
         spellCheck={false}
-        placeholder="Вставь сюда вывод /export или /ip firewall export с твоего MikroTik..."
+        placeholder={t.configPlaceholder}
         className="w-full h-56 bg-slate-950 border border-slate-800 rounded-lg p-3 font-mono text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-cyan-500/60 resize-y"
       />
 
@@ -138,7 +142,7 @@ export function ConfigEditor({ value, onChange, parsed, onReset, onClear, onOpen
 
       <div className="grid grid-cols-2 gap-2 text-xs">
         <div className="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5">
-          <div className="text-slate-500 mb-1">Интерфейсы и списки</div>
+          <div className="text-slate-500 mb-1">{t.ifacesBoxTitle}</div>
           <div className="font-mono text-slate-300 space-y-0.5">
             {Object.entries(parsed.interfaceLists).length > 0 ? (
               Object.entries(parsed.interfaceLists).map(([list, members]) => (
@@ -147,12 +151,12 @@ export function ConfigEditor({ value, onChange, parsed, onReset, onClear, onOpen
                 </div>
               ))
             ) : (
-              <div>{parsed.interfaces.join(', ') || 'не найдено'}</div>
+              <div>{parsed.interfaces.join(', ') || t.notFound}</div>
             )}
           </div>
         </div>
         <div className="bg-slate-950/70 border border-slate-800/80 rounded-lg p-2.5">
-          <div className="text-slate-500 mb-1">IP роутера и политики</div>
+          <div className="text-slate-500 mb-1">{t.routerIpBoxTitle}</div>
           <div className="font-mono text-slate-300 space-y-0.5">
             {parsed.routerAddresses.length > 0 ? (
               parsed.routerAddresses.map((addr) => (
@@ -162,7 +166,7 @@ export function ConfigEditor({ value, onChange, parsed, onReset, onClear, onOpen
                 </div>
               ))
             ) : (
-              <div className="text-slate-500">не заданы</div>
+              <div className="text-slate-500">{t.notSet}</div>
             )}
             <div className="text-[10px] text-slate-400 pt-1">
               Default: INPUT={parsed.defaultPolicies.input}, FWD={parsed.defaultPolicies.forward}

@@ -1,3 +1,4 @@
+import type { Locale } from '../i18n';
 import type { FirewallRule, FirewallTable, ParsedConfig } from './types';
 
 function formatMikrotikAdd(rule: FirewallRule, pos: number): string {
@@ -54,8 +55,10 @@ function formatUfwAdd(rule: FirewallRule, pos: number): string {
 
 export function generateSafePatch(
   baseline: ParsedConfig,
-  modified: ParsedConfig
+  modified: ParsedConfig,
+  locale: Locale = 'ru'
 ): { commands: string; hasChanges: boolean; safetyTip: string } {
+  const en = locale === 'en';
   const fmt = baseline.format;
   const lines: string[] = [];
 
@@ -85,7 +88,9 @@ export function generateSafePatch(
         );
       } else {
         lines.push(
-          `# ${rule.disabled ? 'Отключить' : 'Включить'} правило ${table}/${rule.chain} #${rule.index}: ${rule.rawLine}`
+          en
+            ? `# ${rule.disabled ? 'Disable' : 'Enable'} rule ${table}/${rule.chain} #${rule.index}: ${rule.rawLine}`
+            : `# ${rule.disabled ? 'Отключить' : 'Включить'} правило ${table}/${rule.chain} #${rule.index}: ${rule.rawLine}`
         );
       }
     }
@@ -96,7 +101,11 @@ export function generateSafePatch(
     if (baseOrder.join(',') !== modExistingOrder.join(',')) {
       lines.push(
         fmt === 'mikrotik'
-          ? `# Порядок правил в /ip firewall ${table} изменён — перенеси правила командой move в Safe Mode.`
+          ? en
+            ? `# Rule order changed in /ip firewall ${table} — reorder using move inside Safe Mode.`
+            : `# Порядок правил в /ip firewall ${table} изменён — перенеси правила командой move в Safe Mode.`
+          : en
+          ? `# Rule order changed in table ${table} — update the order in your config file before applying.`
           : `# Порядок правил в таблице ${table} изменён — обнови порядок в файле конфига перед применением.`
       );
     }
@@ -104,11 +113,19 @@ export function generateSafePatch(
 
   const safetyTip =
     fmt === 'mikrotik'
-      ? 'Перед вставкой нажми Ctrl+X в WinBox Terminal (включится Safe Mode — при обрыве связи всё откатится само).'
+      ? en
+        ? 'Press Ctrl+X in WinBox Terminal before pasting (enables Safe Mode — auto-rollback on disconnect).'
+        : 'Перед вставкой нажми Ctrl+X в WinBox Terminal (включится Safe Mode — при обрыве связи всё откатится само).'
       : fmt === 'iptables'
-      ? 'Сохрани новые правила в файл и применяй через `sudo iptables-apply` (авто-откат при потере SSH).'
+      ? en
+        ? 'Save rules to a file and apply with `sudo iptables-apply` (auto-rollback if SSH drops).'
+        : 'Сохрани новые правила в файл и применяй через `sudo iptables-apply` (авто-откат при потере SSH).'
       : fmt === 'nftables'
-      ? 'Перед применением обязательно проверь синтаксис командой `sudo nft -c -f /etc/nftables.conf`.'
+      ? en
+        ? 'Always validate syntax first with `sudo nft -c -f /etc/nftables.conf`.'
+        : 'Перед применением обязательно проверь синтаксис командой `sudo nft -c -f /etc/nftables.conf`.'
+      : en
+      ? 'Check `sudo ufw status numbered` before and after changes while keeping your SSH session open.'
       : 'Проверь `sudo ufw status numbered` до и после изменений, не закрывая текущую SSH-сессию.';
 
   if (lines.length === 0) {

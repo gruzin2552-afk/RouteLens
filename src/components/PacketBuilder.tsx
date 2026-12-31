@@ -1,8 +1,10 @@
 import { Send, Sparkles } from 'lucide-react';
 import type { DemoPreset } from '../engine/demos';
 import type { TestPacket } from '../engine/types';
+import { TRANSLATIONS, type Locale } from '../i18n';
 
 interface PacketBuilderProps {
+  locale: Locale;
   packet: TestPacket;
   onChange: (pkt: TestPacket) => void;
   interfaces: string[];
@@ -17,21 +19,22 @@ const QUICK_PORTS: Array<{ port: number; label: string; protocol: 'tcp' | 'udp' 
   { port: 3389, label: '3389 RDP', protocol: 'tcp' },
 ];
 
-export function PacketBuilder({ packet, onChange, interfaces, presets }: PacketBuilderProps) {
+export function PacketBuilder({ locale, packet, onChange, interfaces, presets }: PacketBuilderProps) {
+  const t = TRANSLATIONS[locale];
   const ifaceOptions = interfaces.length > 0 ? interfaces : ['ether1', 'bridge'];
 
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col gap-3">
       <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
         <Send className="w-4 h-4 text-cyan-400" />
-        <span>Тестовый пакет</span>
+        <span>{t.packetTitle}</span>
       </div>
 
       {presets.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 mr-1">
             <Sparkles className="w-3 h-3" />
-            Пресеты:
+            {t.presetsLabel}
           </span>
           {presets.map((p) => (
             <button
@@ -39,7 +42,7 @@ export function PacketBuilder({ packet, onChange, interfaces, presets }: PacketB
               onClick={() => onChange({ ...p.packet })}
               className="px-2 py-1 text-[11px] rounded-md bg-slate-800 hover:bg-cyan-950/60 hover:border-cyan-500/50 text-slate-300 border border-slate-700 transition cursor-pointer"
             >
-              {p.label}
+              {locale === 'en' ? p.labelEn : p.label}
             </button>
           ))}
         </div>
@@ -47,7 +50,7 @@ export function PacketBuilder({ packet, onChange, interfaces, presets }: PacketB
 
       <div className="grid grid-cols-2 gap-2.5 text-xs">
         <label className="flex flex-col gap-1">
-          <span className="text-slate-400">Src IP <span className="text-slate-500">(кто шлёт)</span></span>
+          <span className="text-slate-400">{t.srcIpLabel} <span className="text-slate-500">{t.srcIpHint}</span></span>
           <input
             type="text"
             value={packet.srcIp}
@@ -56,7 +59,7 @@ export function PacketBuilder({ packet, onChange, interfaces, presets }: PacketB
           />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-slate-400">Dst IP <span className="text-slate-500">(кому шлёт)</span></span>
+          <span className="text-slate-400">{t.dstIpLabel} <span className="text-slate-500">{t.dstIpHint}</span></span>
           <input
             type="text"
             value={packet.dstIp}
@@ -66,7 +69,7 @@ export function PacketBuilder({ packet, onChange, interfaces, presets }: PacketB
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="text-slate-400">Протокол</span>
+          <span className="text-slate-400">{t.protocolLabel}</span>
           <select
             value={packet.protocol}
             onChange={(e) =>
@@ -80,7 +83,7 @@ export function PacketBuilder({ packet, onChange, interfaces, presets }: PacketB
           </select>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-slate-400">Dst Port</span>
+          <span className="text-slate-400">{t.dstPortLabel}</span>
           <input
             type="number"
             min={0}
@@ -115,7 +118,7 @@ export function PacketBuilder({ packet, onChange, interfaces, presets }: PacketB
         )}
 
         <label className="flex flex-col gap-1">
-          <span className="text-slate-400">Входной интерфейс</span>
+          <span className="text-slate-400">{t.inIfaceLabel}</span>
           <select
             value={packet.inInterface}
             onChange={(e) => onChange({ ...packet, inInterface: e.target.value })}
@@ -129,7 +132,7 @@ export function PacketBuilder({ packet, onChange, interfaces, presets }: PacketB
           </select>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-slate-400">Connection State</span>
+          <span className="text-slate-400">{t.connStateLabel}</span>
           <select
             value={packet.connectionState}
             onChange={(e) =>
@@ -140,10 +143,10 @@ export function PacketBuilder({ packet, onChange, interfaces, presets }: PacketB
             }
             className="bg-slate-950 border border-slate-700 rounded-md px-2.5 py-1.5 font-mono text-slate-100 focus:outline-none focus:border-cyan-500"
           >
-            <option value="new">new — новое подключение</option>
-            <option value="established">established — открытая сессия</option>
-            <option value="related">related — связанное</option>
-            <option value="invalid">invalid — битый пакет</option>
+            <option value="new">{t.connNew}</option>
+            <option value="established">{t.connEstablished}</option>
+            <option value="related">{t.connRelated}</option>
+            <option value="invalid">{t.connInvalid}</option>
           </select>
         </label>
       </div>

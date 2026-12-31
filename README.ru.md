@@ -1,0 +1,55 @@
+[🇬🇧 English](README.md) | 🇷🇺 **Русский**
+
+# RouteLens
+
+![100% Локально](https://img.shields.io/badge/приватность-100%25%20в%20браузере-10b981)
+![Форматы](https://img.shields.io/badge/форматы-MikroTik%20%7C%20iptables%20%7C%20nftables%20%7C%20UFW-06b6d4)
+![Языки](https://img.shields.io/badge/язык-RU%20%7C%20EN-6366f1)
+![Без бэкенда](https://img.shields.io/badge/бэкенд-не%20нужен-slate)
+
+**Аналог `regex101` для фаерволов** — быстрая, приватная браузерная песочница для симуляции пути пакета, авто-аудита дыр безопасности и проверки изменений (Pre-Flight) до их применения на живом роутере или сервере.
+
+> **100% приватность:** конфиги никуда не отправляются. Всё парсится и считается прямо в вашем браузере.
+
+## Возможности
+
+- **Пошаговый симулятор пакета:** показывает точный путь виртуального пакета с причинами `MATCH` / `PASS` / `SKIP` / `DISABLED` на каждом правиле.
+- **Автоопределение формата:** понимает экспорты **MikroTik RouterOS** (`/export`), **Linux `iptables`** (`iptables-save`), **`nftables`** (`nft list ruleset`) и **Ubuntu `UFW`** (`ufw status verbose`).
+- **Авто-аудит безопасности:** находит открытые наружу порты управления и БД (`WinBox`, `SSH`, `Telnet`, `API`, `DNS`, `MySQL`, `PostgreSQL`, `Redis`, `MongoDB`, `RDP`), мёртвые правила (**Shadow Rules**), забытые отключённые правила и отсутствие закрывающего `drop`.
+- **Pre-Flight («Что сломается?»):** двигайте, отключайте или добавляйте правила и сразу смотрите Diff `ДО vs ПОСЛЕ` с красным предупреждением о регрессиях (например, если вы случайно отрезали себе WinBox или SSH).
+- **«Замазать IP»:** детерминированная замена реальных публичных IP на тестовые адреса RFC 5737 перед отправкой конфига в чат или на форум.
+- **Безопасный CLI-патч:** генерирует готовые команды из Pre-Flight с подсказками про `Safe Mode (Ctrl+X)`, `iptables-apply` и `nft -c`.
+- **Поддержка RU / EN:** автоматически подхватывает язык браузера, плюс ручной переключатель `RU | EN` в шапке.
+
+## Путь пакета
+
+```text
+[Пакет] ─► RAW (prerouting) ─► NAT (dstnat) ─► Маршрутизация
+                                                  ├─ к роутеру ──► FILTER (input)
+                                                  └─ транзитом ──► FILTER (forward) ─► NAT (srcnat / masquerade)
+```
+
+## Локальный запуск
+
+```bash
+npm install
+npm test
+npm run build
+npm run dev
+```
+
+## Деплой на GitHub Pages (бесплатно)
+
+1. Создай пустой репозиторий на GitHub (например, `routelens`).
+2. Отправь код:
+   ```bash
+   git remote add origin https://github.com/<USERNAME>/routelens.git
+   git push -u origin main
+   ```
+3. В настройках репозитория выбери **Settings → Pages → Source: GitHub Actions**.
+
+Workflow [.github/workflows/deploy.yml](.github/workflows/deploy.yml) автоматически прогонит тесты, соберёт `dist/` и выложит сайт в интернет.
+
+## Деплой на Cloudflare Pages (без Git)
+
+Выполни `npm run build` и перетащи папку `dist/` в **Cloudflare Dashboard → Workers & Pages → Create → Pages → Upload assets**.

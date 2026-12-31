@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { anonymizeConfig } from '../anonymizer';
+import { auditConfig } from '../auditor';
 import { DEMO_CONFIGS } from '../demos';
 import { parseFirewallConfig } from '../parseAny';
 import { generateSafePatch } from '../patcher';
+import { runPreFlight } from '../preflight';
+import { simulatePacket } from '../simulator';
 
 describe('anonymizer & patcher', () => {
   it('консистентно маскирует публичные IP и не трогает служебные', () => {
@@ -53,5 +56,30 @@ describe('anonymizer & patcher', () => {
     const patchIpt = generateSafePatch(baseIpt, modIpt);
     expect(patchIpt.hasChanges).toBe(true);
     expect(patchIpt.commands).toContain('iptables -I');
+  });
+
+  it('корректно возвращает тексты на английской локали (en)', () => {
+    const leaky = parseFirewallConfig(DEMO_CONFIGS[2].configText);
+    const sim = simulatePacket(leaky, DEMO_CONFIGS[2].presets[0].packet, 'en');
+    expect(sim.stages.find((s) => s.id === 'routing')?.title).toBe('Routing Decision');
+
+    const findings = auditConfig(leaky, 'en');
+    expect(findings.some((f) => f.title.startsWith('Open port WinBox'))).toBe(true);
+
+    const mod = parseFirewallConfig(DEMO_CONFIGS[0].configText);
+    const base = parseFirewallConfig(DEMO_CONFIGS[0].configText);
+    mod.rules.filter.unshift({
+      id: 'en-drop-1',
+      table: 'filter',
+      index: 0,
+      chain: 'input',
+      action: 'drop',
+      disabled: false,
+      rawLine: 'add chain=input action=drop',
+    });
+    const pf = runPreFlight(base, mod, 'en');
+    expect(pf.find((r) => r.id === 'lan-winbox')?.details).toContain('REGRESSION:');
+    const patch = generateSafePatch(base, mod, 'en');
+    expect(patch.safetyTip).toContain('Safe Mode');
   });
 });

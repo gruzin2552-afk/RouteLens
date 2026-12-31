@@ -3,16 +3,20 @@ import type { FirewallFormat, TestPacket } from './types';
 export interface DemoPreset {
   id: string;
   label: string;
+  labelEn: string;
   packet: TestPacket;
 }
 
 export interface DemoConfig {
   id: string;
   name: string;
+  nameEn: string;
   format: FirewallFormat;
   badge: string;
+  badgeEn: string;
   badgeColor: 'emerald' | 'amber' | 'rose';
   description: string;
+  descriptionEn: string;
   configText: string;
   presets: DemoPreset[];
 }
@@ -21,10 +25,13 @@ export const DEMO_CONFIGS: DemoConfig[] = [
   {
     id: 'defconf',
     name: 'Defconf (эталон)',
+    nameEn: 'Defconf (clean)',
     format: 'mikrotik',
     badge: 'Чистый',
+    badgeEn: 'Clean',
     badgeColor: 'emerald',
     description: 'Каноничный заводской фаервол MikroTik: fasttrack, защита input/forward, masquerade.',
+    descriptionEn: 'Canonical default MikroTik firewall: fasttrack, input/forward protection, masquerade.',
     configText: `/interface list
 add name=WAN
 add name=LAN
@@ -54,6 +61,7 @@ add action=masquerade chain=srcnat comment="defconf: masquerade" out-interface-l
       {
         id: 'lan-winbox',
         label: 'LAN → WinBox',
+        labelEn: 'LAN → WinBox',
         packet: {
           srcIp: '192.168.88.50',
           dstIp: '192.168.88.1',
@@ -67,6 +75,7 @@ add action=masquerade chain=srcnat comment="defconf: masquerade" out-interface-l
       {
         id: 'wan-winbox',
         label: 'WAN → WinBox (атака)',
+        labelEn: 'WAN → WinBox (attack)',
         packet: {
           srcIp: '203.0.113.55',
           dstIp: '198.51.100.10',
@@ -80,6 +89,7 @@ add action=masquerade chain=srcnat comment="defconf: masquerade" out-interface-l
       {
         id: 'lan-inet',
         label: 'LAN → 1.1.1.1:443',
+        labelEn: 'LAN → 1.1.1.1:443',
         packet: {
           srcIp: '192.168.88.50',
           dstIp: '1.1.1.1',
@@ -93,6 +103,7 @@ add action=masquerade chain=srcnat comment="defconf: masquerade" out-interface-l
       {
         id: 'lan-est',
         label: 'FastTrack (established)',
+        labelEn: 'FastTrack (established)',
         packet: {
           srcIp: '192.168.88.50',
           dstIp: '1.1.1.1',
@@ -108,10 +119,13 @@ add action=masquerade chain=srcnat comment="defconf: masquerade" out-interface-l
   {
     id: 'office',
     name: 'Офис + DST-NAT',
+    nameEn: 'Office + DST-NAT',
     format: 'mikrotik',
     badge: 'Есть баги',
+    badgeEn: 'Has bugs',
     badgeColor: 'amber',
     description: 'Проброс HTTPS и RDP, address-list админов, одно перекрытое правило (Shadow Rule) и одно отключённое.',
+    descriptionEn: 'HTTPS and RDP port forwards, admin address-list, one Shadow Rule, and one disabled rule.',
     configText: `/interface list
 add name=WAN
 add name=LAN
@@ -151,6 +165,7 @@ add action=drop chain=forward comment="drop all from WAN not DSTNATed" \\
       {
         id: 'wan-https-nat',
         label: 'WAN → 443 (DST-NAT)',
+        labelEn: 'WAN → 443 (DST-NAT)',
         packet: {
           srcIp: '203.0.113.80',
           dstIp: '198.51.100.10',
@@ -164,6 +179,7 @@ add action=drop chain=forward comment="drop all from WAN not DSTNATed" \\
       {
         id: 'wan-rdp-nat',
         label: 'WAN → 3389 (RDP NAT)',
+        labelEn: 'WAN → 3389 (RDP NAT)',
         packet: {
           srcIp: '203.0.113.80',
           dstIp: '198.51.100.10',
@@ -177,6 +193,7 @@ add action=drop chain=forward comment="drop all from WAN not DSTNATed" \\
       {
         id: 'admin-winbox',
         label: 'Trusted Admin → WinBox',
+        labelEn: 'Trusted Admin → WinBox',
         packet: {
           srcIp: '203.0.113.100',
           dstIp: '198.51.100.10',
@@ -190,6 +207,7 @@ add action=drop chain=forward comment="drop all from WAN not DSTNATed" \\
       {
         id: 'shadow-ssh',
         label: 'WAN → SSH (Shadow Rule)',
+        labelEn: 'WAN → SSH (Shadow Rule)',
         packet: {
           srcIp: '203.0.113.55',
           dstIp: '198.51.100.10',
@@ -205,10 +223,13 @@ add action=drop chain=forward comment="drop all from WAN not DSTNATed" \\
   {
     id: 'leaky',
     name: 'Дырявый роутер',
+    nameEn: 'Leaky router',
     format: 'mikrotik',
     badge: 'Опасно',
+    badgeEn: 'Risky',
     badgeColor: 'rose',
     description: 'Типичные ошибки новичка: нет закрывающего drop в input, открыты WinBox, SSH и DNS наружу.',
+    descriptionEn: 'Classic beginner mistakes: missing catch-all drop in input, WinBox/SSH/DNS exposed to WAN.',
     configText: `/interface list
 add name=WAN
 add name=LAN
@@ -228,6 +249,7 @@ add action=masquerade chain=srcnat comment="masquerade" out-interface-list=WAN`,
       {
         id: 'wan-winbox-open',
         label: 'WAN → WinBox (дыра!)',
+        labelEn: 'WAN → WinBox (exposed!)',
         packet: {
           srcIp: '203.0.113.55',
           dstIp: '198.51.100.10',
@@ -241,6 +263,7 @@ add action=masquerade chain=srcnat comment="masquerade" out-interface-list=WAN`,
       {
         id: 'wan-dns-open',
         label: 'WAN → DNS 53/udp (дыра!)',
+        labelEn: 'WAN → DNS 53/udp (exposed!)',
         packet: {
           srcIp: '203.0.113.55',
           dstIp: '198.51.100.10',
@@ -254,6 +277,7 @@ add action=masquerade chain=srcnat comment="masquerade" out-interface-list=WAN`,
       {
         id: 'wan-ssh-open',
         label: 'WAN → SSH 22 (дыра!)',
+        labelEn: 'WAN → SSH 22 (exposed!)',
         packet: {
           srcIp: '203.0.113.55',
           dstIp: '198.51.100.10',
@@ -269,10 +293,13 @@ add action=masquerade chain=srcnat comment="masquerade" out-interface-list=WAN`,
   {
     id: 'iptables-vps',
     name: 'iptables VPS',
+    nameEn: 'iptables VPS',
     format: 'iptables',
     badge: 'Redis дыра',
+    badgeEn: 'Redis open',
     badgeColor: 'rose',
     description: 'Linux iptables-save с политикой :INPUT DROP, но случайно открытым Redis (6379) и Shadow Rule.',
+    descriptionEn: 'Linux iptables-save with :INPUT DROP, accidentally exposed Redis (6379), and a Shadow Rule.',
     configText: `# ip eth0 198.51.100.10/24
 *filter
 :INPUT DROP [0:0]
@@ -289,6 +316,7 @@ COMMIT`,
       {
         id: 'ipt-redis',
         label: 'WAN → Redis 6379',
+        labelEn: 'WAN → Redis 6379',
         packet: {
           srcIp: '203.0.113.55',
           dstIp: '198.51.100.10',
@@ -302,6 +330,7 @@ COMMIT`,
       {
         id: 'ipt-https',
         label: 'WAN → HTTPS 443',
+        labelEn: 'WAN → HTTPS 443',
         packet: {
           srcIp: '203.0.113.55',
           dstIp: '198.51.100.10',
@@ -315,6 +344,7 @@ COMMIT`,
       {
         id: 'ipt-mysql',
         label: 'WAN → MySQL 3306 (закрыт)',
+        labelEn: 'WAN → MySQL 3306 (closed)',
         packet: {
           srcIp: '203.0.113.55',
           dstIp: '198.51.100.10',
@@ -330,10 +360,13 @@ COMMIT`,
   {
     id: 'nftables-srv',
     name: 'nftables',
+    nameEn: 'nftables',
     format: 'nftables',
     badge: 'Postgres дыра',
+    badgeEn: 'Postgres open',
     badgeColor: 'rose',
     description: 'Linux nftables (table inet filter) с policy drop и открытым PostgreSQL (5432).',
+    descriptionEn: 'Linux nftables (table inet filter) with policy drop and exposed PostgreSQL (5432).',
     configText: `table inet filter {
   chain input {
     type filter hook input priority 0; policy drop;
@@ -350,6 +383,7 @@ COMMIT`,
       {
         id: 'nft-pg',
         label: 'WAN → Postgres 5432',
+        labelEn: 'WAN → Postgres 5432',
         packet: {
           srcIp: '203.0.113.55',
           dstIp: '198.51.100.10',
@@ -363,6 +397,7 @@ COMMIT`,
       {
         id: 'nft-https',
         label: 'WAN → HTTPS 443',
+        labelEn: 'WAN → HTTPS 443',
         packet: {
           srcIp: '203.0.113.55',
           dstIp: '198.51.100.10',
@@ -378,10 +413,13 @@ COMMIT`,
   {
     id: 'ufw-web',
     name: 'Ubuntu UFW',
+    nameEn: 'Ubuntu UFW',
     format: 'ufw',
     badge: 'MySQL дыра',
+    badgeEn: 'MySQL open',
     badgeColor: 'amber',
     description: 'Вывод `ufw status verbose`: политика deny (incoming), но открыт порт MySQL 3306 для Anywhere.',
+    descriptionEn: 'Output of `ufw status verbose`: deny (incoming), but MySQL 3306 is open to Anywhere.',
     configText: `Status: active
 Logging: on (low)
 Default: deny (incoming), allow (outgoing), disabled (routed)
@@ -395,6 +433,7 @@ To                         Action      From
       {
         id: 'ufw-mysql',
         label: 'WAN → MySQL 3306',
+        labelEn: 'WAN → MySQL 3306',
         packet: {
           srcIp: '203.0.113.55',
           dstIp: '198.51.100.10',
@@ -408,6 +447,7 @@ To                         Action      From
       {
         id: 'ufw-https',
         label: 'WAN → HTTPS 443',
+        labelEn: 'WAN → HTTPS 443',
         packet: {
           srcIp: '203.0.113.55',
           dstIp: '198.51.100.10',

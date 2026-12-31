@@ -9,12 +9,15 @@ import {
   Repeat,
 } from 'lucide-react';
 import type { SimulationResult } from '../engine/types';
+import { TRANSLATIONS, type Locale } from '../i18n';
 
 interface PacketFlowViewProps {
+  locale: Locale;
   result: SimulationResult;
 }
 
-export function PacketFlowView({ result }: PacketFlowViewProps) {
+export function PacketFlowView({ locale, result }: PacketFlowViewProps) {
+  const t = TRANSLATIONS[locale];
   const [onlyMatched, setOnlyMatched] = useState(false);
 
   const isAccept = result.verdict === 'ACCEPT';
@@ -41,10 +44,10 @@ export function PacketFlowView({ result }: PacketFlowViewProps) {
           <div>
             <div className="text-base font-bold tracking-wide">
               {result.verdict === 'ACCEPT'
-                ? 'ACCEPTED (Пакет разрешён)'
+                ? t.verdictAccept
                 : result.verdict === 'DROP'
-                ? 'DROPPED (Пакет отброшен)'
-                : 'REJECTED (Пакет отклонён)'}
+                ? t.verdictDrop
+                : t.verdictReject}
             </div>
             <div className="text-xs opacity-90 font-mono mt-0.5">
               {result.originalPacket.srcIp} → {result.originalPacket.dstIp}
@@ -56,14 +59,14 @@ export function PacketFlowView({ result }: PacketFlowViewProps) {
         </div>
 
         <div className="text-right text-xs">
-          <div className="opacity-80">Цепочка: <span className="font-mono font-semibold">{result.routeType}</span></div>
+          <div className="opacity-80">{t.chainLabel} <span className="font-mono font-semibold">{result.routeType}</span></div>
           <div className="font-mono mt-0.5">
             {result.decidingRule === 'IMPLICIT_DEFAULT_ACCEPT'
-              ? 'Политика по умолчанию (ACCEPT)'
+              ? t.defaultAccept
               : result.decidingRule === 'IMPLICIT_DEFAULT_DROP'
-              ? 'Политика по умолчанию (DROP)'
+              ? t.defaultDrop
               : result.decidingRule
-              ? `Решающее правило: ${result.decidingRule.table} #${result.decidingRule.index}`
+              ? `${t.decidingRule} ${result.decidingRule.table} #${result.decidingRule.index}`
               : '—'}
           </div>
         </div>
@@ -74,7 +77,7 @@ export function PacketFlowView({ result }: PacketFlowViewProps) {
         <div className="bg-cyan-500/10 border border-cyan-500/30 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center gap-4 text-xs text-cyan-200">
           <span className="inline-flex items-center gap-1.5 font-semibold text-cyan-300">
             <Repeat className="w-3.5 h-3.5" />
-            Применён NAT:
+            {t.natApplied}
           </span>
           {result.natApplied.dstNat && (
             <span className="font-mono">DST-NAT: {result.natApplied.dstNat}</span>
@@ -112,13 +115,13 @@ export function PacketFlowView({ result }: PacketFlowViewProps) {
 
       {/* Переключатель фильтра шагов */}
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-slate-200">Пошаговая трасса правил</h3>
+        <h3 className="text-sm font-semibold text-slate-200">{t.traceTitle}</h3>
         <button
           onClick={() => setOnlyMatched((v) => !v)}
           className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 cursor-pointer"
         >
           {onlyMatched ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-          {onlyMatched ? 'Показать все правила' : 'Только сработавшие'}
+          {onlyMatched ? t.showAll : t.onlyMatched}
         </button>
       </div>
 
@@ -141,7 +144,7 @@ export function PacketFlowView({ result }: PacketFlowViewProps) {
 
               {visibleSteps.length === 0 ? (
                 <div className="px-4 py-2.5 text-xs text-slate-500">
-                  {stage.steps.length === 0 ? 'Нет правил для оценки на этом этапе.' : 'Нет сработавших правил (фильтр скрыл пропущенные).'}
+                  {stage.steps.length === 0 ? t.noRulesStage : t.noMatchedStage}
                 </div>
               ) : (
                 <div className="divide-y divide-slate-800/70">

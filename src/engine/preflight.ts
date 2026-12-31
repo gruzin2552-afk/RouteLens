@@ -1,3 +1,4 @@
+import type { Locale } from '../i18n';
 import { getPrimaryWan } from './auditor';
 import { getSampleHostInCidr } from './ip';
 import { simulatePacket } from './simulator';
@@ -16,7 +17,8 @@ function getPrimaryLan(config: ParsedConfig): { iface: string; routerIp: string;
   return { iface: lanIface, routerIp, clientIp };
 }
 
-export function buildDefaultProbes(config: ParsedConfig): PreFlightProbe[] {
+export function buildDefaultProbes(config: ParsedConfig, locale: Locale = 'ru'): PreFlightProbe[] {
+  const en = locale === 'en';
   const wan = getPrimaryWan(config);
   const lan = getPrimaryLan(config);
 
@@ -25,7 +27,7 @@ export function buildDefaultProbes(config: ParsedConfig): PreFlightProbe[] {
       ? [
           {
             id: 'lan-winbox',
-            label: `WinBox из LAN (${lan.iface})`,
+            label: en ? `WinBox from LAN (${lan.iface})` : `WinBox из LAN (${lan.iface})`,
             expectedVerdict: 'ACCEPT',
             probePacket: {
               srcIp: lan.clientIp,
@@ -39,7 +41,7 @@ export function buildDefaultProbes(config: ParsedConfig): PreFlightProbe[] {
           },
           {
             id: 'lan-ssh',
-            label: `SSH из LAN (${lan.iface})`,
+            label: en ? `SSH from LAN (${lan.iface})` : `SSH из LAN (${lan.iface})`,
             expectedVerdict: 'ACCEPT',
             probePacket: {
               srcIp: lan.clientIp,
@@ -53,7 +55,7 @@ export function buildDefaultProbes(config: ParsedConfig): PreFlightProbe[] {
           },
           {
             id: 'lan-https-inet',
-            label: 'Интернет HTTPS (443) из LAN',
+            label: en ? 'Internet HTTPS (443) from LAN' : 'Интернет HTTPS (443) из LAN',
             expectedVerdict: 'ACCEPT',
             probePacket: {
               srcIp: lan.clientIp,
@@ -67,7 +69,7 @@ export function buildDefaultProbes(config: ParsedConfig): PreFlightProbe[] {
           },
           {
             id: 'wan-winbox-attack',
-            label: `Вход WinBox из WAN (${wan.iface})`,
+            label: en ? `WinBox from WAN (${wan.iface})` : `Вход WinBox из WAN (${wan.iface})`,
             expectedVerdict: 'DROP',
             probePacket: {
               srcIp: '203.0.113.55',
@@ -81,7 +83,7 @@ export function buildDefaultProbes(config: ParsedConfig): PreFlightProbe[] {
           },
           {
             id: 'wan-dns-attack',
-            label: `Вход DNS 53/udp из WAN (${wan.iface})`,
+            label: en ? `DNS 53/udp from WAN (${wan.iface})` : `Вход DNS 53/udp из WAN (${wan.iface})`,
             expectedVerdict: 'DROP',
             probePacket: {
               srcIp: '203.0.113.55',
@@ -97,7 +99,7 @@ export function buildDefaultProbes(config: ParsedConfig): PreFlightProbe[] {
       : [
           {
             id: 'linux-ssh',
-            label: 'SSH (22/tcp) к серверу',
+            label: en ? 'SSH (22/tcp) to server' : 'SSH (22/tcp) к серверу',
             expectedVerdict: 'ACCEPT',
             probePacket: {
               srcIp: '203.0.113.10',
@@ -111,7 +113,7 @@ export function buildDefaultProbes(config: ParsedConfig): PreFlightProbe[] {
           },
           {
             id: 'linux-https',
-            label: 'HTTPS (443/tcp) к серверу',
+            label: en ? 'HTTPS (443/tcp) to server' : 'HTTPS (443/tcp) к серверу',
             expectedVerdict: 'ACCEPT',
             probePacket: {
               srcIp: '203.0.113.10',
@@ -125,7 +127,7 @@ export function buildDefaultProbes(config: ParsedConfig): PreFlightProbe[] {
           },
           {
             id: 'linux-mysql-attack',
-            label: 'MySQL (3306/tcp) извне',
+            label: en ? 'MySQL (3306/tcp) from WAN' : 'MySQL (3306/tcp) извне',
             expectedVerdict: 'DROP',
             probePacket: {
               srcIp: '203.0.113.55',
@@ -139,7 +141,7 @@ export function buildDefaultProbes(config: ParsedConfig): PreFlightProbe[] {
           },
           {
             id: 'linux-postgres-attack',
-            label: 'PostgreSQL (5432/tcp) извне',
+            label: en ? 'PostgreSQL (5432/tcp) from WAN' : 'PostgreSQL (5432/tcp) извне',
             expectedVerdict: 'DROP',
             probePacket: {
               srcIp: '203.0.113.55',
@@ -153,7 +155,7 @@ export function buildDefaultProbes(config: ParsedConfig): PreFlightProbe[] {
           },
           {
             id: 'linux-redis-attack',
-            label: 'Redis (6379/tcp) извне',
+            label: en ? 'Redis (6379/tcp) from WAN' : 'Redis (6379/tcp) извне',
             expectedVerdict: 'DROP',
             probePacket: {
               srcIp: '203.0.113.55',
@@ -167,7 +169,7 @@ export function buildDefaultProbes(config: ParsedConfig): PreFlightProbe[] {
           },
           {
             id: 'linux-telnet-attack',
-            label: 'Telnet (23/tcp) извне',
+            label: en ? 'Telnet (23/tcp) from WAN' : 'Telnet (23/tcp) извне',
             expectedVerdict: 'DROP',
             probePacket: {
               srcIp: '203.0.113.55',
@@ -191,7 +193,9 @@ export function buildDefaultProbes(config: ParsedConfig): PreFlightProbe[] {
     const protocol = r.protocol === 'udp' ? 'udp' : 'tcp';
     probes.push({
       id: `dstnat-${r.id}`,
-      label: `Проброс ${port}/${protocol} → ${r.toAddresses ?? '?'}:${r.toPorts ?? port}`,
+      label: en
+        ? `Forward ${port}/${protocol} → ${r.toAddresses ?? '?'}:${r.toPorts ?? port}`
+        : `Проброс ${port}/${protocol} → ${r.toAddresses ?? '?'}:${r.toPorts ?? port}`,
       expectedVerdict: 'ACCEPT',
       probePacket: {
         srcIp: '203.0.113.80',
@@ -210,13 +214,15 @@ export function buildDefaultProbes(config: ParsedConfig): PreFlightProbe[] {
 
 export function runPreFlight(
   baseline: ParsedConfig,
-  modified: ParsedConfig
+  modified: ParsedConfig,
+  locale: Locale = 'ru'
 ): PreFlightProbeResult[] {
-  const probes = buildDefaultProbes(baseline);
+  const en = locale === 'en';
+  const probes = buildDefaultProbes(baseline, locale);
 
   return probes.map((probe) => {
-    const before = simulatePacket(baseline, probe.probePacket);
-    const after = simulatePacket(modified, probe.probePacket);
+    const before = simulatePacket(baseline, probe.probePacket, locale);
+    const after = simulatePacket(modified, probe.probePacket, locale);
 
     const beforeOk =
       probe.expectedVerdict === 'ACCEPT'
@@ -228,19 +234,27 @@ export function runPreFlight(
         : after.verdict !== 'ACCEPT';
 
     let status: 'REGRESSION' | 'IMPROVEMENT' | 'UNCHANGED' = 'UNCHANGED';
-    let details = `Без изменений (${after.verdict})`;
+    let details = en ? `Unchanged (${after.verdict})` : `Без изменений (${after.verdict})`;
 
     if (beforeOk && !afterOk) {
       status = 'REGRESSION';
       details =
         probe.expectedVerdict === 'ACCEPT'
-          ? `РЕГРЕССИЯ: доступ был ${before.verdict}, стал ${after.verdict}!`
+          ? en
+            ? `REGRESSION: access was ${before.verdict}, now ${after.verdict}!`
+            : `РЕГРЕССИЯ: доступ был ${before.verdict}, стал ${after.verdict}!`
+          : en
+          ? `REGRESSION: port was closed (${before.verdict}), now ${after.verdict}!`
           : `РЕГРЕССИЯ: порт был закрыт (${before.verdict}), а стал ${after.verdict}!`;
     } else if (!beforeOk && afterOk) {
       status = 'IMPROVEMENT';
       details =
         probe.expectedVerdict === 'ACCEPT'
-          ? `Улучшение: доступ восстановлен (${before.verdict} → ${after.verdict})`
+          ? en
+            ? `Improvement: access restored (${before.verdict} → ${after.verdict})`
+            : `Улучшение: доступ восстановлен (${before.verdict} → ${after.verdict})`
+          : en
+          ? `Improvement: exposure closed (${before.verdict} → ${after.verdict})`
           : `Улучшение: дыра закрыта (${before.verdict} → ${after.verdict})`;
     }
 

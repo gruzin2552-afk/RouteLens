@@ -1,21 +1,24 @@
 import { ShieldAlert, AlertTriangle, Info, CheckCircle2, Play } from 'lucide-react';
 import type { AuditFinding, TestPacket } from '../engine/types';
+import { TRANSLATIONS, type Locale } from '../i18n';
 
 interface AuditPanelProps {
+  locale: Locale;
   findings: AuditFinding[];
   onProbePacket: (packet: TestPacket) => void;
 }
 
-export function AuditPanel({ findings, onProbePacket }: AuditPanelProps) {
+export function AuditPanel({ locale, findings, onProbePacket }: AuditPanelProps) {
+  const t = TRANSLATIONS[locale];
   if (findings.length === 0) {
     return (
       <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-6 text-center flex flex-col items-center gap-2">
         <CheckCircle2 className="w-8 h-8 text-emerald-400" />
         <div className="text-sm font-semibold text-emerald-300">
-          Критичных проблем не обнаружено
+          {t.auditCleanTitle}
         </div>
         <p className="text-xs text-slate-400 max-w-md">
-          Порты управления из WAN закрыты, мёртвых (shadow) правил нет, закрывающие правила drop на месте.
+          {t.auditCleanDesc}
         </p>
       </div>
     );
@@ -59,7 +62,7 @@ export function AuditPanel({ findings, onProbePacket }: AuditPanelProps) {
                   </div>
                   <p className="text-xs text-slate-300 mt-1 leading-relaxed">{f.description}</p>
                   <p className="text-xs text-slate-400 mt-1.5">
-                    <span className="font-semibold text-slate-300">Как исправить:</span>{' '}
+                    <span className="font-semibold text-slate-300">{t.auditFixLabel}</span>{' '}
                     {f.recommendation}
                   </p>
                 </div>
@@ -70,7 +73,7 @@ export function AuditPanel({ findings, onProbePacket }: AuditPanelProps) {
                   className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-cyan-900/60 border border-slate-600 hover:border-cyan-500/60 text-slate-100 transition cursor-pointer"
                 >
                   <Play className="w-3 h-3" />
-                  Проверить пакетом
+                  {t.auditProbeButton}
                 </button>
               )}
             </div>

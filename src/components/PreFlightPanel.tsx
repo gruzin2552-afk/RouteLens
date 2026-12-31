@@ -16,8 +16,10 @@ import { buildRuleFromParams, parseKeyValues } from '../engine/parser';
 import { generateSafePatch } from '../engine/patcher';
 import { runPreFlight } from '../engine/preflight';
 import type { FirewallRule, FirewallTable, ParsedConfig } from '../engine/types';
+import { TRANSLATIONS, type Locale } from '../i18n';
 
 interface PreFlightPanelProps {
+  locale: Locale;
   baseline: ParsedConfig;
 }
 
@@ -32,7 +34,8 @@ function cloneConfig(cfg: ParsedConfig): ParsedConfig {
   };
 }
 
-export function PreFlightPanel({ baseline }: PreFlightPanelProps) {
+export function PreFlightPanel({ locale, baseline }: PreFlightPanelProps) {
+  const t = TRANSLATIONS[locale];
   const [table, setTable] = useState<FirewallTable>('filter');
   const [modified, setModified] = useState<ParsedConfig>(() => cloneConfig(baseline));
   const [rawInput, setRawInput] = useState('');
@@ -43,8 +46,8 @@ export function PreFlightPanel({ baseline }: PreFlightPanelProps) {
   const [quickInList, setQuickInList] = useState('');
   const [patchCopied, setPatchCopied] = useState(false);
 
-  const results = runPreFlight(baseline, modified);
-  const patch = generateSafePatch(baseline, modified);
+  const results = runPreFlight(baseline, modified, locale);
+  const patch = generateSafePatch(baseline, modified, locale);
   const regressions = results.filter((r) => r.status === 'REGRESSION');
   const improvements = results.filter((r) => r.status === 'IMPROVEMENT');
 
@@ -151,7 +154,7 @@ export function PreFlightPanel({ baseline }: PreFlightPanelProps) {
     <div className="flex flex-col gap-3">
       <div className="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-300">
         <div>
-          Меняй порядок правил кнопками <strong className="text-slate-100">↑/↓</strong>, отключай или добавляй новое правило слева — справа сразу видно, что сломается или починится.
+          {t.preflightHintPrefix} <strong className="text-slate-100">↑/↓</strong>, {t.preflightHintSuffix}
         </div>
         <button
           type="button"
@@ -159,9 +162,7 @@ export function PreFlightPanel({ baseline }: PreFlightPanelProps) {
           className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 font-medium cursor-pointer"
         >
           <ShieldAlert className="w-3.5 h-3.5" />
-          {baseline.format === 'mikrotik'
-            ? 'Показать пример: сломать WinBox'
-            : 'Показать пример: сломать SSH'}
+          {baseline.format === 'mikrotik' ? t.breakWinbox : t.breakSsh}
         </button>
       </div>
 
@@ -190,14 +191,14 @@ export function PreFlightPanel({ baseline }: PreFlightPanelProps) {
               className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
-              Сбросить правки
+              {t.resetChanges}
             </button>
           </div>
 
           {/* Форма быстрого добавления правила */}
           <div className="bg-slate-950/70 border border-slate-800 rounded-lg p-3 flex flex-col gap-2">
             <div className="text-xs font-semibold text-slate-300">
-              + Добавить тестовое правило (посмотреть, что сломается)
+              {t.addTestRuleTitle}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
               <select
@@ -238,8 +239,8 @@ export function PreFlightPanel({ baseline }: PreFlightPanelProps) {
                 onChange={(e) => setPosition(e.target.value as 'top' | 'bottom')}
                 className="bg-slate-900 border border-slate-700 rounded px-2 py-1"
               >
-                <option value="top">В начало</option>
-                <option value="bottom">В конец</option>
+                <option value="top">{t.posTop}</option>
+                <option value="bottom">{t.posBottom}</option>
               </select>
             </div>
             <div className="flex gap-2">
@@ -247,7 +248,7 @@ export function PreFlightPanel({ baseline }: PreFlightPanelProps) {
                 type="text"
                 value={rawInput}
                 onChange={(e) => setRawInput(e.target.value)}
-                placeholder="Или вставь сырую строку: add chain=input action=drop in-interface-list=WAN"
+                placeholder={t.rawRulePlaceholder}
                 className="flex-1 bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200"
               />
               <button
@@ -255,7 +256,7 @@ export function PreFlightPanel({ baseline }: PreFlightPanelProps) {
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Добавить
+                {t.addButton}
               </button>
             </div>
           </div>
@@ -263,7 +264,7 @@ export function PreFlightPanel({ baseline }: PreFlightPanelProps) {
           {/* Список правил */}
           <div className="divide-y divide-slate-800 border border-slate-800 rounded-lg overflow-hidden">
             {currentRules.length === 0 ? (
-              <div className="p-4 text-xs text-slate-500 text-center">В таблице {table} нет правил.</div>
+              <div className="p-4 text-xs text-slate-500 text-center">{t.noRulesTable(table)}</div>
             ) : (
               currentRules.map((rule, idx) => (
                 <div
@@ -333,16 +334,16 @@ export function PreFlightPanel({ baseline }: PreFlightPanelProps) {
       <div className="lg:col-span-5 flex flex-col gap-3">
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-100">Diff: ДО vs ПОСЛЕ</h3>
+            <h3 className="text-sm font-semibold text-slate-100">{t.diffTitle}</h3>
             <div className="flex items-center gap-2 text-xs">
               {regressions.length > 0 && (
                 <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-semibold">
-                  {regressions.length} регресс.
+                  {regressions.length} {t.regressShort}
                 </span>
               )}
               {improvements.length > 0 && (
                 <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold">
-                  +{improvements.length} улучш.
+                  +{improvements.length} {t.improveShort}
                 </span>
               )}
             </div>
@@ -352,8 +353,8 @@ export function PreFlightPanel({ baseline }: PreFlightPanelProps) {
             <div className="bg-rose-500/15 border border-rose-500/50 rounded-lg p-3 text-xs text-rose-200 flex items-start gap-2">
               <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
               <div>
-                <div className="font-bold">Осторожно! Не применяй это изменение на проде:</div>
-                <div>Ты сломал {regressions.length} критичных проверок (см. ниже).</div>
+                <div className="font-bold">{t.regressWarnTitle}</div>
+                <div>{t.regressWarnDesc(regressions.length)}</div>
               </div>
             </div>
           )}
@@ -396,7 +397,7 @@ export function PreFlightPanel({ baseline }: PreFlightPanelProps) {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
                 <Terminal className="w-4 h-4 text-cyan-400" />
-                <span>Безопасный CLI-патч</span>
+                <span>{t.patchTitle}</span>
               </div>
               <button
                 type="button"
@@ -406,19 +407,19 @@ export function PreFlightPanel({ baseline }: PreFlightPanelProps) {
                 {patchCopied ? (
                   <>
                     <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    Скопировано
+                    {t.commandsCopied}
                   </>
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5" />
-                    Скопировать команды
+                    {t.copyCommands}
                   </>
                 )}
               </button>
             </div>
             {regressions.length > 0 && (
               <div className="text-[11px] bg-rose-500/15 border border-rose-500/40 text-rose-200 rounded-lg px-2.5 py-1.5">
-                Внимание: патч содержит регрессии ({regressions.length}). Сначала исправь правила выше.
+                {t.patchRegressWarn(regressions.length)}
               </div>
             )}
             <pre className="bg-slate-950 border border-slate-800 rounded-lg p-3 text-[11px] font-mono text-cyan-200 overflow-x-auto whitespace-pre-wrap">

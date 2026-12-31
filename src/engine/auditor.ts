@@ -1,3 +1,4 @@
+import type { Locale } from '../i18n';
 import { isIpSpecBroaderOrEqual } from './ip';
 import { simulatePacket } from './simulator';
 import type { AuditFinding, FirewallRule, FirewallTable, ParsedConfig, TestPacket } from './types';
@@ -40,39 +41,37 @@ const TERMINATING_ACTIONS: Record<FirewallTable, string[]> = {
   filter: ['accept', 'drop', 'reject', 'tarpit'],
 };
 
-const WAN_PROBES: Array<{
+interface WanProbeDef {
   protocol: 'tcp' | 'udp';
   dstPort: number;
   name: string;
   severity: 'critical' | 'warning';
   risk: string;
-}> = [
-  { protocol: 'tcp', dstPort: 8291, name: 'WinBox (8291/tcp)', severity: 'critical', risk: 'Открытый доступ к управлению роутером из интернета (перебор паролей и эксплойты).' },
-  { protocol: 'tcp', dstPort: 22, name: 'SSH (22/tcp)', severity: 'critical', risk: 'Открытый SSH наружу постоянно сканируется и атакуется ботнетами.' },
-  { protocol: 'tcp', dstPort: 23, name: 'Telnet (23/tcp)', severity: 'critical', risk: 'Незашифрованный протокол управления открыт всему интернету.' },
-  { protocol: 'tcp', dstPort: 8728, name: 'RouterOS API (8728/tcp)', severity: 'critical', risk: 'Незашифрованный API управления доступен извне.' },
-  { protocol: 'udp', dstPort: 53, name: 'DNS (53/udp)', severity: 'critical', risk: 'Открытый DNS-резолвер позволяет использовать роутер для DDoS-атак (amplification).' },
-  { protocol: 'tcp', dstPort: 80, name: 'WebFig HTTP (80/tcp)', severity: 'warning', risk: 'Веб-интерфейс роутера доступен из WAN без шифрования.' },
+  riskEn: string;
+}
+
+const WAN_PROBES: WanProbeDef[] = [
+  { protocol: 'tcp', dstPort: 8291, name: 'WinBox (8291/tcp)', severity: 'critical', risk: 'Открытый доступ к управлению роутером из интернета (перебор паролей и эксплойты).', riskEn: 'Router management is exposed to the internet (brute-force and exploit risk).' },
+  { protocol: 'tcp', dstPort: 22, name: 'SSH (22/tcp)', severity: 'critical', risk: 'Открытый SSH наружу постоянно сканируется и атакуется ботнетами.', riskEn: 'Exposed SSH is constantly scanned and brute-forced by botnets.' },
+  { protocol: 'tcp', dstPort: 23, name: 'Telnet (23/tcp)', severity: 'critical', risk: 'Незашифрованный протокол управления открыт всему интернету.', riskEn: 'Unencrypted management protocol is exposed to the entire internet.' },
+  { protocol: 'tcp', dstPort: 8728, name: 'RouterOS API (8728/tcp)', severity: 'critical', risk: 'Незашифрованный API управления доступен извне.', riskEn: 'Unencrypted RouterOS management API is reachable from WAN.' },
+  { protocol: 'udp', dstPort: 53, name: 'DNS (53/udp)', severity: 'critical', risk: 'Открытый DNS-резолвер позволяет использовать роутер для DDoS-атак (amplification).', riskEn: 'Open DNS resolver allows your router to be abused for DDoS amplification attacks.' },
+  { protocol: 'tcp', dstPort: 80, name: 'WebFig HTTP (80/tcp)', severity: 'warning', risk: 'Веб-интерфейс роутера доступен из WAN без шифрования.', riskEn: 'Router web interface is accessible from WAN over unencrypted HTTP.' },
 ];
 
-const LINUX_WAN_PROBES: Array<{
-  protocol: 'tcp' | 'udp';
-  dstPort: number;
-  name: string;
-  severity: 'critical' | 'warning';
-  risk: string;
-}> = [
-  { protocol: 'tcp', dstPort: 23, name: 'Telnet (23/tcp)', severity: 'critical', risk: 'Незашифрованный протокол управления открыт всему интернету.' },
-  { protocol: 'tcp', dstPort: 3306, name: 'MySQL (3306/tcp)', severity: 'critical', risk: 'Порт базы данных MySQL/MariaDB доступен напрямую из интернета — риск взлома и утечки БД.' },
-  { protocol: 'tcp', dstPort: 5432, name: 'PostgreSQL (5432/tcp)', severity: 'critical', risk: 'Порт PostgreSQL открыт наружу — риск брутфорса и кражи данных.' },
-  { protocol: 'tcp', dstPort: 6379, name: 'Redis (6379/tcp)', severity: 'critical', risk: 'Redis часто работает без пароля и мгновенно взламывается сканерами в интернете.' },
-  { protocol: 'tcp', dstPort: 27017, name: 'MongoDB (27017/tcp)', severity: 'critical', risk: 'MongoDB открыта всему интернету — частая мишень программ-вымогателей.' },
-  { protocol: 'tcp', dstPort: 3389, name: 'RDP (3389/tcp)', severity: 'critical', risk: 'Открытый RDP наружу — главная точка входа для шифровальщиков.' },
-  { protocol: 'udp', dstPort: 53, name: 'DNS (53/udp)', severity: 'critical', risk: 'Открытый DNS-резолвер позволяет использовать сервер для DDoS-атак.' },
-  { protocol: 'tcp', dstPort: 22, name: 'SSH (22/tcp)', severity: 'warning', risk: 'SSH открыт для всего интернета (рекомендуется ограничить по IP или VPN).' },
+const LINUX_WAN_PROBES: WanProbeDef[] = [
+  { protocol: 'tcp', dstPort: 23, name: 'Telnet (23/tcp)', severity: 'critical', risk: 'Незашифрованный протокол управления открыт всему интернету.', riskEn: 'Unencrypted management protocol is exposed to the entire internet.' },
+  { protocol: 'tcp', dstPort: 3306, name: 'MySQL (3306/tcp)', severity: 'critical', risk: 'Порт базы данных MySQL/MariaDB доступен напрямую из интернета — риск взлома и утечки БД.', riskEn: 'MySQL/MariaDB database port is exposed directly to the internet.' },
+  { protocol: 'tcp', dstPort: 5432, name: 'PostgreSQL (5432/tcp)', severity: 'critical', risk: 'Порт PostgreSQL открыт наружу — риск брутфорса и кражи данных.', riskEn: 'PostgreSQL port is exposed to the internet — brute-force and data leak risk.' },
+  { protocol: 'tcp', dstPort: 6379, name: 'Redis (6379/tcp)', severity: 'critical', risk: 'Redis часто работает без пароля и мгновенно взламывается сканерами в интернете.', riskEn: 'Redis often runs without authentication and is quickly compromised by scanners.' },
+  { protocol: 'tcp', dstPort: 27017, name: 'MongoDB (27017/tcp)', severity: 'critical', risk: 'MongoDB открыта всему интернету — частая мишень программ-вымогателей.', riskEn: 'MongoDB is exposed to the internet — a frequent target for ransomware.' },
+  { protocol: 'tcp', dstPort: 3389, name: 'RDP (3389/tcp)', severity: 'critical', risk: 'Открытый RDP наружу — главная точка входа для шифровальщиков.', riskEn: 'Exposed RDP is a primary entry vector for ransomware.' },
+  { protocol: 'udp', dstPort: 53, name: 'DNS (53/udp)', severity: 'critical', risk: 'Открытый DNS-резолвер позволяет использовать сервер для DDoS-атак.', riskEn: 'Open DNS resolver allows DDoS amplification abuse.' },
+  { protocol: 'tcp', dstPort: 22, name: 'SSH (22/tcp)', severity: 'warning', risk: 'SSH открыт для всего интернета (рекомендуется ограничить по IP или VPN).', riskEn: 'SSH is open to the entire internet (consider restricting by IP or VPN).' },
 ];
 
-export function auditConfig(config: ParsedConfig): AuditFinding[] {
+export function auditConfig(config: ParsedConfig, locale: Locale = 'ru'): AuditFinding[] {
+  const en = locale === 'en';
   const findings: AuditFinding[] = [];
   const wan = getPrimaryWan(config);
   const probes = config.format === 'mikrotik' ? WAN_PROBES : LINUX_WAN_PROBES;
@@ -88,22 +87,31 @@ export function auditConfig(config: ParsedConfig): AuditFinding[] {
       inInterface: wan.iface,
       connectionState: 'new',
     };
-    const res = simulatePacket(config, packet);
+    const res = simulatePacket(config, packet, locale);
     if (res.verdict === 'ACCEPT') {
+      const reasonText =
+        res.decidingRule === 'IMPLICIT_DEFAULT_ACCEPT'
+          ? en ? 'default policy ACCEPT' : 'политика по умолчанию ACCEPT'
+          : res.decidingRule === 'IMPLICIT_DEFAULT_DROP'
+          ? en ? 'default policy DROP' : 'политика по умолчанию DROP'
+          : en ? `rule #${res.decidingRule?.index}` : `правило #${res.decidingRule?.index}`;
+
       findings.push({
         id: `wan-open-${probe.protocol}-${probe.dstPort}`,
         severity: probe.severity,
-        title: `Открыт порт ${probe.name} со стороны WAN (${wan.iface})`,
-        description: `${probe.risk} Тестовый пакет 203.0.113.55 → ${wan.ip}:${probe.dstPort} был разрешён (${
-          res.decidingRule === 'IMPLICIT_DEFAULT_ACCEPT'
-            ? 'политика по умолчанию ACCEPT'
-            : res.decidingRule === 'IMPLICIT_DEFAULT_DROP'
-            ? 'политика по умолчанию DROP'
-            : `правило #${res.decidingRule?.index}`
-        }).`,
+        title: en
+          ? `Open port ${probe.name} from WAN (${wan.iface})`
+          : `Открыт порт ${probe.name} со стороны WAN (${wan.iface})`,
+        description: en
+          ? `${probe.riskEn} Test packet 203.0.113.55 → ${wan.ip}:${probe.dstPort} was allowed (${reasonText}).`
+          : `${probe.risk} Тестовый пакет 203.0.113.55 → ${wan.ip}:${probe.dstPort} был разрешён (${reasonText}).`,
         recommendation:
           config.format === 'mikrotik'
-            ? `Добавь закрывающее правило drop для входящих подключений из WAN в цепочке input или ограничь доступ списком trusted_admins.`
+            ? en
+              ? 'Add a drop rule for incoming WAN traffic in the input chain or restrict access using a trusted_admins address list.'
+              : 'Добавь закрывающее правило drop для входящих подключений из WAN в цепочке input или ограничь доступ списком trusted_admins.'
+            : en
+            ? `Block port ${probe.dstPort}/${probe.protocol} from the public internet or restrict it to a specific IP/VPN subnet.`
             : `Закрой порт ${probe.dstPort}/${probe.protocol} от всех или ограничь доступ конкретным IP/VPN-подсетью.`,
         ruleIds:
           res.decidingRule &&
@@ -135,9 +143,15 @@ export function auditConfig(config: ParsedConfig): AuditFinding[] {
             findings.push({
               id: `shadow-${later.id}`,
               severity: 'warning',
-              title: `Мёртвое правило (Shadow Rule): ${table}/${chain} #${later.index}`,
-              description: `Правило #${later.index} (${later.action}${later.comment ? ` — "${later.comment}"` : ''}) перекрыто более широким правилом #${earlier.index} (${earlier.action}${earlier.comment ? ` — "${earlier.comment}"` : ''}) и никогда не сработает.`,
-              recommendation: `Подними правило #${later.index} выше #${earlier.index} или удали его, если оно устарело.`,
+              title: en
+                ? `Dead rule (Shadow Rule): ${table}/${chain} #${later.index}`
+                : `Мёртвое правило (Shadow Rule): ${table}/${chain} #${later.index}`,
+              description: en
+                ? `Rule #${later.index} (${later.action}${later.comment ? ` — "${later.comment}"` : ''}) is shadowed by broader rule #${earlier.index} (${earlier.action}${earlier.comment ? ` — "${earlier.comment}"` : ''}) and will never match.`
+                : `Правило #${later.index} (${later.action}${later.comment ? ` — "${later.comment}"` : ''}) перекрыто более широким правилом #${earlier.index} (${earlier.action}${earlier.comment ? ` — "${earlier.comment}"` : ''}) и никогда не сработает.`,
+              recommendation: en
+                ? `Move rule #${later.index} above #${earlier.index} or remove it if obsolete.`
+                : `Подними правило #${later.index} выше #${earlier.index} или удали его, если оно устарело.`,
               ruleIds: [earlier.id, later.id],
             });
             break;
@@ -166,9 +180,15 @@ export function auditConfig(config: ParsedConfig): AuditFinding[] {
       findings.push({
         id: `no-drop-${chain}`,
         severity: 'warning',
-        title: `Нет закрывающего drop в filter/${chain}`,
-        description: `В RouterOS политика по умолчанию — ACCEPT. Всё, что явно не запрещено в цепочке ${chain}, будет пропущено.`,
-        recommendation: `Добавь в конец цепочки ${chain} правило drop (например, для !LAN в input или invalid/не-dstnat из WAN в forward).`,
+        title: en
+          ? `Missing catch-all drop in filter/${chain}`
+          : `Нет закрывающего drop в filter/${chain}`,
+        description: en
+          ? `Default policy is ACCEPT. Anything not explicitly blocked in ${chain} will be allowed.`
+          : `В RouterOS политика по умолчанию — ACCEPT. Всё, что явно не запрещено в цепочке ${chain}, будет пропущено.`,
+        recommendation: en
+          ? `Add a drop rule at the end of ${chain} (e.g. drop !LAN in input, or non-DSTNAT new traffic from WAN in forward).`
+          : `Добавь в конец цепочки ${chain} правило drop (например, для !LAN в input или invalid/не-dstnat из WAN в forward).`,
       });
     }
   }
@@ -183,11 +203,15 @@ export function auditConfig(config: ParsedConfig): AuditFinding[] {
     findings.push({
       id: 'disabled-rules',
       severity: 'info',
-      title: `Обнаружено отключённых правил: ${disabledRules.length}`,
+      title: en
+        ? `Disabled rules found: ${disabledRules.length}`
+        : `Обнаружено отключённых правил: ${disabledRules.length}`,
       description: disabledRules
         .map((r) => `${r.table}/${r.chain} #${r.index} (${r.action}${r.comment ? ` — "${r.comment}"` : ''})`)
         .join('; '),
-      recommendation: 'Проверь, не забыл ли ты их включить после отладки или удалить.',
+      recommendation: en
+        ? 'Check whether you forgot to re-enable these rules after debugging or remove them.'
+        : 'Проверь, не забыл ли ты их включить после отладки или удалить.',
       ruleIds: disabledRules.map((r) => r.id),
     });
   }
