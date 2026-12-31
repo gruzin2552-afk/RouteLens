@@ -48,6 +48,11 @@ export const TRANSLATIONS = {
     tabHelp: 'Инструкция',
     configTitle: 'Конфиг фаервола',
     autoPrefix: 'Авто:',
+    uploadFile: 'Загрузить файл',
+    uploadFileTitle: 'Загрузить .rsc, .txt, .conf или .rules файл с компьютера',
+    fileLoaded: (name: string) =>
+      `Файл «${name}» загружен локально (данные не отправляются в сеть).`,
+    dropFileHint: 'Отпусти файл, чтобы загрузить конфиг',
     maskIp: 'Замазать IP',
     maskIpTitle: 'Заменить реальные публичные IP на тестовые RFC 5737',
     maskNotFound: 'Публичных IP для замены не найдено (RFC 5737 и локальные адреса сохранены).',
@@ -147,6 +152,11 @@ export const TRANSLATIONS = {
     tabHelp: 'Guide',
     configTitle: 'Firewall Config',
     autoPrefix: 'Auto:',
+    uploadFile: 'Upload file',
+    uploadFileTitle: 'Load a .rsc, .txt, .conf, or .rules file from your computer',
+    fileLoaded: (name: string) =>
+      `File "${name}" loaded locally (nothing leaves your browser).`,
+    dropFileHint: 'Drop file to load config',
     maskIp: 'Mask IPs',
     maskIpTitle: 'Replace real public IPs with RFC 5737 test addresses',
     maskNotFound: 'No public IPs found to mask (RFC 5737 and private addresses kept).',

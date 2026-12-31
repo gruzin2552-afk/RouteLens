@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { RotateCcw, Trash2, FileCode2, AlertTriangle, EyeOff, Copy, Check } from 'lucide-react';
+import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { RotateCcw, Trash2, FileCode2, AlertTriangle, EyeOff, Copy, Check, Upload } from 'lucide-react';
 import { anonymizeConfig } from '../engine/anonymizer';
 import { FORMAT_LABELS } from '../engine/parseAny';
 import type { ParsedConfig } from '../engine/types';
@@ -20,6 +20,44 @@ export function ConfigEditor({ locale, value, onChange, parsed, onReset, onClear
   const [maskMessage, setMaskMessage] = useState<string | null>(null);
   const [prevBeforeMask, setPrevBeforeMask] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [fileMessage, setFileMessage] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const loadConfigFile = async (file: File) => {
+    const content = await file.text();
+    onChange(content);
+    setPrevBeforeMask(null);
+    setMaskMessage(null);
+    setFileMessage(t.fileLoaded(file.name));
+  };
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      void loadConfigFile(file);
+    }
+    e.target.value = '';
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      void loadConfigFile(file);
+    }
+  };
 
   const handleAnonymize = () => {
     const res = anonymizeConfig(value, { maskPrivate: false });
@@ -61,6 +99,22 @@ export function ConfigEditor({ locale, value, onChange, parsed, onReset, onClear
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".rsc,.txt,.conf,.rules,.cfg,.nft,.log"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/35 cursor-pointer"
+            title={t.uploadFileTitle}
+          >
+            <Upload className="w-3 h-3" />
+            {t.uploadFile}
+          </button>
           <button
             onClick={handleAnonymize}
             className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/35 cursor-pointer"
@@ -125,13 +179,41 @@ export function ConfigEditor({ locale, value, onChange, parsed, onReset, onClear
         </div>
       )}
 
-      <textarea
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        spellCheck={false}
-        placeholder={t.configPlaceholder}
-        className="w-full h-56 bg-slate-950 border border-slate-800 rounded-lg p-3 font-mono text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-cyan-500/60 resize-y"
-      />
+      {fileMessage && (
+        <div className="text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 rounded-lg px-2.5 py-2 flex items-center justify-between gap-2">
+          <span>{fileMessage}</span>
+          <button
+            type="button"
+            onClick={() => setFileMessage(null)}
+            className="shrink-0 text-emerald-300 hover:text-white cursor-pointer"
+            title="×"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      <div
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className="relative"
+      >
+        <textarea
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          spellCheck={false}
+          placeholder={t.configPlaceholder}
+          className={`w-full h-56 bg-slate-950 border rounded-lg p-3 font-mono text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-cyan-500/60 resize-y transition ${
+            isDragging ? 'border-cyan-400 ring-2 ring-cyan-500/30' : 'border-slate-800'
+          }`}
+        />
+        {isDragging && (
+          <div className="pointer-events-none absolute inset-0 rounded-lg bg-slate-950/85 border-2 border-dashed border-cyan-400 flex items-center justify-center text-xs font-semibold text-cyan-300">
+            {t.dropFileHint}
+          </div>
+        )}
+      </div>
 
       {parsed.parseWarnings.length > 0 && (
         <div className="text-xs bg-amber-500/10 border border-amber-500/30 text-amber-300 rounded-lg p-2 flex items-start gap-2">

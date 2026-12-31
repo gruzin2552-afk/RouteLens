@@ -7,6 +7,8 @@
 ![Languages](https://img.shields.io/badge/i18n-EN%20%7C%20RU-6366f1)
 ![Zero Backend](https://img.shields.io/badge/backend-none-slate)
 
+**Live Demo:** **[https://gruzin2552-afk.github.io/RouteLens/](https://gruzin2552-afk.github.io/RouteLens/)** *(runs right in your browser — nothing to download or install)*
+
 **Like `regex101` for firewalls** — a fast, private, zero-backend browser sandbox to trace packets, audit security holes, and pre-flight firewall changes before touching production.
 
 > **100% Private:** your configs never leave your browser. No servers, no telemetry, no accounts.
@@ -14,12 +16,59 @@
 ## Features
 
 - **Step-by-step Packet Simulator:** trace any virtual packet through real firewall stages with exact `MATCH` / `PASS` / `SKIP` / `DISABLED` reasons.
-- **Auto-detected formats:** paste exports from **MikroTik RouterOS** (`/export`), **Linux `iptables`** (`iptables-save`), **`nftables`** (`nft list ruleset`), or **Ubuntu `UFW`** (`ufw status verbose`).
+- **Auto-detected formats:** paste exports or upload `.rsc` / `.txt` / `.conf` / `.rules` files from **MikroTik RouterOS** (`/export`), **Linux `iptables`** (`iptables-save`), **`nftables`** (`nft list ruleset`), or **Ubuntu `UFW`** (`ufw status verbose`).
 - **One-click Security Audit:** catches exposed management & DB ports (`WinBox`, `SSH`, `Telnet`, `API`, `DNS`, `MySQL`, `PostgreSQL`, `Redis`, `MongoDB`, `RDP`), dead **Shadow Rules**, disabled rules, and missing catch-all `drop`.
 - **Pre-Flight Sandbox ("What Breaks?"):** reorder, toggle, or add rules and immediately see a `BEFORE vs AFTER` diff with regression warnings (e.g., accidentally locking yourself out of WinBox or SSH).
 - **IP Anonymizer ("Mask IPs"):** deterministically replaces real public IPs with RFC 5737 test ranges before sharing configs in chats or forums.
 - **Safe CLI Patch Generator:** exports ready-to-paste commands from Pre-Flight with `Safe Mode (Ctrl+X)`, `iptables-apply`, and `nft -c` safety reminders.
 - **Built-in RU / EN i18n:** auto-detects browser language with a manual `RU | EN` toggle in the header.
+
+## How to Load Your Own Config (Step-by-Step)
+
+### Step 1 — Export config from your device
+
+- **MikroTik (RouterOS v7):** open **WinBox → New Terminal** and run:
+  ```routeros
+  /export show-sensitive=no
+  ```
+  *(Or save to a file: `/export file=myconfig show-sensitive=no` and download `myconfig.rsc` from the **Files** menu.)*
+- **MikroTik (RouterOS v6):**
+  ```routeros
+  /export hide-sensitive
+  ```
+  *(Or save to a file: `/export file=myconfig hide-sensitive`.)*
+- **Linux / OpenWrt / ASUS Merlin (`iptables`):**
+  ```bash
+  sudo iptables-save
+  # or save to a file:
+  sudo iptables-save > rules.txt
+  ```
+- **Linux / OpenWrt (`nftables`):**
+  ```bash
+  sudo nft list ruleset
+  # or save to a file:
+  sudo nft list ruleset > nft.conf
+  ```
+- **Ubuntu / Debian (`UFW`):**
+  ```bash
+  sudo ufw status verbose
+  ```
+
+### Step 2 — Load it into RouteLens (2 ways)
+
+Open **[https://gruzin2552-afk.github.io/RouteLens/](https://gruzin2552-afk.github.io/RouteLens/)** and pick either option in the **Firewall Config** panel on the left:
+
+1. **Paste text (`Ctrl+V`):** click the trash icon to clear the box and paste your copied export output.
+2. **Upload or Drag & Drop a file:** click **Upload file** (or drag a `.rsc`, `.txt`, `.conf`, or `.rules` file directly onto the editor box).
+
+The format (`MikroTik` / `iptables` / `nftables` / `UFW`) is detected automatically — nothing is uploaded to any server.
+
+### Step 3 — Test safely
+
+- Build a test packet (or click a preset) on the **Packet Simulator** tab to inspect every rule.
+- Check the **Security Audit** tab for exposed ports, shadow rules, and missing `drop` rules.
+- Tweak, reorder, or add rules in **Pre-Flight** to catch regressions and export safe CLI commands.
+- Click **Mask IPs** before sharing your config with colleagues or on forums.
 
 ## Packet Flow
 
