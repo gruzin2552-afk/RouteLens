@@ -1,0 +1,196 @@
+import { isIpSpecBroaderOrEqual } from './ip';
+import { simulatePacket } from './simulator';
+import type { AuditFinding, FirewallRule, FirewallTable, ParsedConfig, TestPacket } from './types';
+
+export function getPrimaryWan(config: ParsedConfig): { iface: string; ip: string } {
+  const wanList = config.interfaceLists['WAN'] ?? [];
+  const wanIface =
+    wanList[0] ??
+    config.interfaces.find((i) => /ether1|wan|pppoe/i.test(i)) ??
+    config.interfaces[0] ??
+    'ether1';
+  const addr = config.routerAddresses.find((a) => a.interface === wanIface) ?? config.routerAddresses[0];
+  return {
+    iface: wanIface,
+    ip: addr?.ip ?? '198.51.100.10',
+  };
+}
+
+function isRuleBroader(earlier: FirewallRule, later: FirewallRule): boolean {
+  if (earlier.chain !== later.chain) return false;
+  if (earlier.protocol && earlier.protocol !== later.protocol) return false;
+  if (earlier.inInterface && earlier.inInterface !== later.inInterface) return false;
+  if (earlier.inInterfaceList && earlier.inInterfaceList !== later.inInterfaceList) return false;
+  if (earlier.outInterface && earlier.outInterface !== later.outInterface) return false;
+  if (earlier.outInterfaceList && earlier.outInterfaceList !== later.outInterfaceList) return false;
+  if (earlier.dstPort && earlier.dstPort !== later.dstPort) return false;
+  if (earlier.srcPort && earlier.srcPort !== later.srcPort) return false;
+  if (earlier.srcAddressList && earlier.srcAddressList !== later.srcAddressList) return false;
+  if (earlier.dstAddressList && earlier.dstAddressList !== later.dstAddressList) return false;
+  if (earlier.connectionState && earlier.connectionState !== later.connectionState) return false;
+  if (earlier.connectionNatState && earlier.connectionNatState !== later.connectionNatState) return false;
+  if (!isIpSpecBroaderOrEqual(earlier.srcAddress, later.srcAddress)) return false;
+  if (!isIpSpecBroaderOrEqual(earlier.dstAddress, later.dstAddress)) return false;
+  return true;
+}
+
+const TERMINATING_ACTIONS: Record<FirewallTable, string[]> = {
+  raw: ['drop', 'accept'],
+  nat: ['dst-nat', 'src-nat', 'masquerade', 'redirect', 'accept'],
+  filter: ['accept', 'drop', 'reject', 'tarpit'],
+};
+
+const WAN_PROBES: Array<{
+  protocol: 'tcp' | 'udp';
+  dstPort: number;
+  name: string;
+  severity: 'critical' | 'warning';
+  risk: string;
+}> = [
+  { protocol: 'tcp', dstPort: 8291, name: 'WinBox (8291/tcp)', severity: 'critical', risk: 'Открытый доступ к управлению роутером из интернета (перебор паролей и эксплойты).' },
+  { protocol: 'tcp', dstPort: 22, name: 'SSH (22/tcp)', severity: 'critical', risk: 'Открытый SSH наружу постоянно сканируется и атакуется ботнетами.' },
+  { protocol: 'tcp', dstPort: 23, name: 'Telnet (23/tcp)', severity: 'critical', risk: 'Незашифрованный протокол управления открыт всему интернету.' },
+  { protocol: 'tcp', dstPort: 8728, name: 'RouterOS API (8728/tcp)', severity: 'critical', risk: 'Незашифрованный API управления доступен извне.' },
+  { protocol: 'udp', dstPort: 53, name: 'DNS (53/udp)', severity: 'critical', risk: 'Открытый DNS-резолвер позволяет использовать роутер для DDoS-атак (amplification).' },
+  { protocol: 'tcp', dstPort: 80, name: 'WebFig HTTP (80/tcp)', severity: 'warning', risk: 'Веб-интерфейс роутера доступен из WAN без шифрования.' },
+];
+
+const LINUX_WAN_PROBES: Array<{
+  protocol: 'tcp' | 'udp';
+  dstPort: number;
+  name: string;
+  severity: 'critical' | 'warning';
+  risk: string;
+}> = [
+  { protocol: 'tcp', dstPort: 23, name: 'Telnet (23/tcp)', severity: 'critical', risk: 'Незашифрованный протокол управления открыт всему интернету.' },
+  { protocol: 'tcp', dstPort: 3306, name: 'MySQL (3306/tcp)', severity: 'critical', risk: 'Порт базы данных MySQL/MariaDB доступен напрямую из интернета — риск взлома и утечки БД.' },
+  { protocol: 'tcp', dstPort: 5432, name: 'PostgreSQL (5432/tcp)', severity: 'critical', risk: 'Порт PostgreSQL открыт наружу — риск брутфорса и кражи данных.' },
+  { protocol: 'tcp', dstPort: 6379, name: 'Redis (6379/tcp)', severity: 'critical', risk: 'Redis часто работает без пароля и мгновенно взламывается сканерами в интернете.' },
+  { protocol: 'tcp', dstPort: 27017, name: 'MongoDB (27017/tcp)', severity: 'critical', risk: 'MongoDB открыта всему интернету — частая мишень программ-вымогателей.' },
+  { protocol: 'tcp', dstPort: 3389, name: 'RDP (3389/tcp)', severity: 'critical', risk: 'Открытый RDP наружу — главная точка входа для шифровальщиков.' },
+  { protocol: 'udp', dstPort: 53, name: 'DNS (53/udp)', severity: 'critical', risk: 'Открытый DNS-резолвер позволяет использовать сервер для DDoS-атак.' },
+  { protocol: 'tcp', dstPort: 22, name: 'SSH (22/tcp)', severity: 'warning', risk: 'SSH открыт для всего интернета (рекомендуется ограничить по IP или VPN).' },
+];
+
+export function auditConfig(config: ParsedConfig): AuditFinding[] {
+  const findings: AuditFinding[] = [];
+  const wan = getPrimaryWan(config);
+  const probes = config.format === 'mikrotik' ? WAN_PROBES : LINUX_WAN_PROBES;
+
+  // 1. Проверка открытых портов управления / БД / DNS из WAN
+  for (const probe of probes) {
+    const packet: TestPacket = {
+      srcIp: '203.0.113.55',
+      dstIp: wan.ip,
+      protocol: probe.protocol,
+      srcPort: 54321,
+      dstPort: probe.dstPort,
+      inInterface: wan.iface,
+      connectionState: 'new',
+    };
+    const res = simulatePacket(config, packet);
+    if (res.verdict === 'ACCEPT') {
+      findings.push({
+        id: `wan-open-${probe.protocol}-${probe.dstPort}`,
+        severity: probe.severity,
+        title: `Открыт порт ${probe.name} со стороны WAN (${wan.iface})`,
+        description: `${probe.risk} Тестовый пакет 203.0.113.55 → ${wan.ip}:${probe.dstPort} был разрешён (${
+          res.decidingRule === 'IMPLICIT_DEFAULT_ACCEPT'
+            ? 'политика по умолчанию ACCEPT'
+            : res.decidingRule === 'IMPLICIT_DEFAULT_DROP'
+            ? 'политика по умолчанию DROP'
+            : `правило #${res.decidingRule?.index}`
+        }).`,
+        recommendation:
+          config.format === 'mikrotik'
+            ? `Добавь закрывающее правило drop для входящих подключений из WAN в цепочке input или ограничь доступ списком trusted_admins.`
+            : `Закрой порт ${probe.dstPort}/${probe.protocol} от всех или ограничь доступ конкретным IP/VPN-подсетью.`,
+        ruleIds:
+          res.decidingRule &&
+          res.decidingRule !== 'IMPLICIT_DEFAULT_ACCEPT' &&
+          res.decidingRule !== 'IMPLICIT_DEFAULT_DROP'
+            ? [res.decidingRule.id]
+            : undefined,
+        probePacket: packet,
+      });
+    }
+  }
+
+  // 2. Shadow Rules (перекрытые правила)
+  for (const table of ['raw', 'nat', 'filter'] as FirewallTable[]) {
+    const termActions = TERMINATING_ACTIONS[table];
+    const rules = config.rules[table].filter((r) => !r.disabled);
+    const byChain: Record<string, FirewallRule[]> = {};
+    for (const r of rules) {
+      if (!byChain[r.chain]) byChain[r.chain] = [];
+      byChain[r.chain].push(r);
+    }
+    for (const [chain, chainRules] of Object.entries(byChain)) {
+      for (let i = 0; i < chainRules.length; i++) {
+        const later = chainRules[i];
+        for (let j = 0; j < i; j++) {
+          const earlier = chainRules[j];
+          if (!termActions.includes(earlier.action)) continue;
+          if (isRuleBroader(earlier, later)) {
+            findings.push({
+              id: `shadow-${later.id}`,
+              severity: 'warning',
+              title: `Мёртвое правило (Shadow Rule): ${table}/${chain} #${later.index}`,
+              description: `Правило #${later.index} (${later.action}${later.comment ? ` — "${later.comment}"` : ''}) перекрыто более широким правилом #${earlier.index} (${earlier.action}${earlier.comment ? ` — "${earlier.comment}"` : ''}) и никогда не сработает.`,
+              recommendation: `Подними правило #${later.index} выше #${earlier.index} или удали его, если оно устарело.`,
+              ruleIds: [earlier.id, later.id],
+            });
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // 3. Проверка закрывающего drop в filter/input и filter/forward (только если политика по умолчанию ACCEPT)
+  for (const chain of ['input', 'forward'] as const) {
+    if (config.defaultPolicies?.[chain] === 'DROP') continue;
+    const chainRules = config.rules.filter.filter((r) => r.chain === chain && !r.disabled);
+    const hasCatchAllDrop = chainRules.some(
+      (r) =>
+        (r.action === 'drop' || r.action === 'reject') &&
+        !r.protocol &&
+        !r.dstPort &&
+        !r.srcPort &&
+        !r.srcAddress &&
+        !r.dstAddress &&
+        !r.srcAddressList &&
+        !r.dstAddressList
+    );
+    if (!hasCatchAllDrop) {
+      findings.push({
+        id: `no-drop-${chain}`,
+        severity: 'warning',
+        title: `Нет закрывающего drop в filter/${chain}`,
+        description: `В RouterOS политика по умолчанию — ACCEPT. Всё, что явно не запрещено в цепочке ${chain}, будет пропущено.`,
+        recommendation: `Добавь в конец цепочки ${chain} правило drop (например, для !LAN в input или invalid/не-dstnat из WAN в forward).`,
+      });
+    }
+  }
+
+  // 4. Отключённые правила
+  const disabledRules = [
+    ...config.rules.raw,
+    ...config.rules.nat,
+    ...config.rules.filter,
+  ].filter((r) => r.disabled);
+  if (disabledRules.length > 0) {
+    findings.push({
+      id: 'disabled-rules',
+      severity: 'info',
+      title: `Обнаружено отключённых правил: ${disabledRules.length}`,
+      description: disabledRules
+        .map((r) => `${r.table}/${r.chain} #${r.index} (${r.action}${r.comment ? ` — "${r.comment}"` : ''})`)
+        .join('; '),
+      recommendation: 'Проверь, не забыл ли ты их включить после отладки или удалить.',
+      ruleIds: disabledRules.map((r) => r.id),
+    });
+  }
+
+  return findings;
+}

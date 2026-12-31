@@ -1,0 +1,258 @@
+import { getPrimaryWan } from './auditor';
+import { getSampleHostInCidr } from './ip';
+import { simulatePacket } from './simulator';
+import type { ParsedConfig, PreFlightProbe, PreFlightProbeResult } from './types';
+
+function getPrimaryLan(config: ParsedConfig): { iface: string; routerIp: string; clientIp: string } {
+  const lanList = config.interfaceLists['LAN'] ?? [];
+  const wan = getPrimaryWan(config);
+  const lanIface =
+    lanList[0] ??
+    config.interfaces.find((i) => i !== wan.iface) ??
+    'bridge';
+  const addr = config.routerAddresses.find((a) => a.interface === lanIface);
+  const routerIp = addr?.ip ?? '192.168.88.1';
+  const clientIp = addr ? getSampleHostInCidr(addr.cidr, routerIp) : '192.168.88.50';
+  return { iface: lanIface, routerIp, clientIp };
+}
+
+export function buildDefaultProbes(config: ParsedConfig): PreFlightProbe[] {
+  const wan = getPrimaryWan(config);
+  const lan = getPrimaryLan(config);
+
+  const probes: PreFlightProbe[] =
+    config.format === 'mikrotik'
+      ? [
+          {
+            id: 'lan-winbox',
+            label: `WinBox из LAN (${lan.iface})`,
+            expectedVerdict: 'ACCEPT',
+            probePacket: {
+              srcIp: lan.clientIp,
+              dstIp: lan.routerIp,
+              protocol: 'tcp',
+              srcPort: 51200,
+              dstPort: 8291,
+              inInterface: lan.iface,
+              connectionState: 'new',
+            },
+          },
+          {
+            id: 'lan-ssh',
+            label: `SSH из LAN (${lan.iface})`,
+            expectedVerdict: 'ACCEPT',
+            probePacket: {
+              srcIp: lan.clientIp,
+              dstIp: lan.routerIp,
+              protocol: 'tcp',
+              srcPort: 51201,
+              dstPort: 22,
+              inInterface: lan.iface,
+              connectionState: 'new',
+            },
+          },
+          {
+            id: 'lan-https-inet',
+            label: 'Интернет HTTPS (443) из LAN',
+            expectedVerdict: 'ACCEPT',
+            probePacket: {
+              srcIp: lan.clientIp,
+              dstIp: '1.1.1.1',
+              protocol: 'tcp',
+              srcPort: 51202,
+              dstPort: 443,
+              inInterface: lan.iface,
+              connectionState: 'new',
+            },
+          },
+          {
+            id: 'wan-winbox-attack',
+            label: `Вход WinBox из WAN (${wan.iface})`,
+            expectedVerdict: 'DROP',
+            probePacket: {
+              srcIp: '203.0.113.55',
+              dstIp: wan.ip,
+              protocol: 'tcp',
+              srcPort: 55100,
+              dstPort: 8291,
+              inInterface: wan.iface,
+              connectionState: 'new',
+            },
+          },
+          {
+            id: 'wan-dns-attack',
+            label: `Вход DNS 53/udp из WAN (${wan.iface})`,
+            expectedVerdict: 'DROP',
+            probePacket: {
+              srcIp: '203.0.113.55',
+              dstIp: wan.ip,
+              protocol: 'udp',
+              srcPort: 55101,
+              dstPort: 53,
+              inInterface: wan.iface,
+              connectionState: 'new',
+            },
+          },
+        ]
+      : [
+          {
+            id: 'linux-ssh',
+            label: 'SSH (22/tcp) к серверу',
+            expectedVerdict: 'ACCEPT',
+            probePacket: {
+              srcIp: '203.0.113.10',
+              dstIp: wan.ip,
+              protocol: 'tcp',
+              srcPort: 51300,
+              dstPort: 22,
+              inInterface: wan.iface,
+              connectionState: 'new',
+            },
+          },
+          {
+            id: 'linux-https',
+            label: 'HTTPS (443/tcp) к серверу',
+            expectedVerdict: 'ACCEPT',
+            probePacket: {
+              srcIp: '203.0.113.10',
+              dstIp: wan.ip,
+              protocol: 'tcp',
+              srcPort: 51301,
+              dstPort: 443,
+              inInterface: wan.iface,
+              connectionState: 'new',
+            },
+          },
+          {
+            id: 'linux-mysql-attack',
+            label: 'MySQL (3306/tcp) извне',
+            expectedVerdict: 'DROP',
+            probePacket: {
+              srcIp: '203.0.113.55',
+              dstIp: wan.ip,
+              protocol: 'tcp',
+              srcPort: 55110,
+              dstPort: 3306,
+              inInterface: wan.iface,
+              connectionState: 'new',
+            },
+          },
+          {
+            id: 'linux-postgres-attack',
+            label: 'PostgreSQL (5432/tcp) извне',
+            expectedVerdict: 'DROP',
+            probePacket: {
+              srcIp: '203.0.113.55',
+              dstIp: wan.ip,
+              protocol: 'tcp',
+              srcPort: 55111,
+              dstPort: 5432,
+              inInterface: wan.iface,
+              connectionState: 'new',
+            },
+          },
+          {
+            id: 'linux-redis-attack',
+            label: 'Redis (6379/tcp) извне',
+            expectedVerdict: 'DROP',
+            probePacket: {
+              srcIp: '203.0.113.55',
+              dstIp: wan.ip,
+              protocol: 'tcp',
+              srcPort: 55112,
+              dstPort: 6379,
+              inInterface: wan.iface,
+              connectionState: 'new',
+            },
+          },
+          {
+            id: 'linux-telnet-attack',
+            label: 'Telnet (23/tcp) извне',
+            expectedVerdict: 'DROP',
+            probePacket: {
+              srcIp: '203.0.113.55',
+              dstIp: wan.ip,
+              protocol: 'tcp',
+              srcPort: 55113,
+              dstPort: 23,
+              inInterface: wan.iface,
+              connectionState: 'new',
+            },
+          },
+        ];
+
+  // Динамические пробы для каждого включённого dst-nat правила
+  const dstNatRules = config.rules.nat.filter(
+    (r) => !r.disabled && r.chain === 'dstnat' && (r.action === 'dst-nat' || r.action === 'netmap') && r.dstPort
+  );
+  for (const r of dstNatRules) {
+    const port = Number(r.dstPort!.split(',')[0].split('-')[0].trim());
+    if (Number.isNaN(port)) continue;
+    const protocol = r.protocol === 'udp' ? 'udp' : 'tcp';
+    probes.push({
+      id: `dstnat-${r.id}`,
+      label: `Проброс ${port}/${protocol} → ${r.toAddresses ?? '?'}:${r.toPorts ?? port}`,
+      expectedVerdict: 'ACCEPT',
+      probePacket: {
+        srcIp: '203.0.113.80',
+        dstIp: wan.ip,
+        protocol,
+        srcPort: 55200,
+        dstPort: port,
+        inInterface: wan.iface,
+        connectionState: 'new',
+      },
+    });
+  }
+
+  return probes;
+}
+
+export function runPreFlight(
+  baseline: ParsedConfig,
+  modified: ParsedConfig
+): PreFlightProbeResult[] {
+  const probes = buildDefaultProbes(baseline);
+
+  return probes.map((probe) => {
+    const before = simulatePacket(baseline, probe.probePacket);
+    const after = simulatePacket(modified, probe.probePacket);
+
+    const beforeOk =
+      probe.expectedVerdict === 'ACCEPT'
+        ? before.verdict === 'ACCEPT'
+        : before.verdict !== 'ACCEPT';
+    const afterOk =
+      probe.expectedVerdict === 'ACCEPT'
+        ? after.verdict === 'ACCEPT'
+        : after.verdict !== 'ACCEPT';
+
+    let status: 'REGRESSION' | 'IMPROVEMENT' | 'UNCHANGED' = 'UNCHANGED';
+    let details = `Без изменений (${after.verdict})`;
+
+    if (beforeOk && !afterOk) {
+      status = 'REGRESSION';
+      details =
+        probe.expectedVerdict === 'ACCEPT'
+          ? `РЕГРЕССИЯ: доступ был ${before.verdict}, стал ${after.verdict}!`
+          : `РЕГРЕССИЯ: порт был закрыт (${before.verdict}), а стал ${after.verdict}!`;
+    } else if (!beforeOk && afterOk) {
+      status = 'IMPROVEMENT';
+      details =
+        probe.expectedVerdict === 'ACCEPT'
+          ? `Улучшение: доступ восстановлен (${before.verdict} → ${after.verdict})`
+          : `Улучшение: дыра закрыта (${before.verdict} → ${after.verdict})`;
+    }
+
+    return {
+      id: probe.id,
+      label: probe.label,
+      expectedVerdict: probe.expectedVerdict,
+      beforeVerdict: before.verdict,
+      afterVerdict: after.verdict,
+      status,
+      details,
+      probePacket: probe.probePacket,
+    };
+  });
+}
