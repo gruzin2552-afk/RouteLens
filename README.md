@@ -1,4 +1,4 @@
-# RuleTrace
+# RouteLens
 
 Локальный браузерный симулятор, аудитор безопасности и Pre-Flight песочница для фаерволов **MikroTik RouterOS**, **Linux `iptables`**, **`nftables`** и **Ubuntu `UFW`**.
 
@@ -23,10 +23,10 @@ npm run dev
 
 ## Деплой на GitHub Pages (бесплатно)
 
-1. Создай пустой репозиторий на GitHub (например, `ruletrace`).
+1. Создай пустой репозиторий на GitHub (например, `routelens`).
 2. Выполни в папке проекта:
    ```bash
-   git remote add origin https://github.com/<USERNAME>/ruletrace.git
+   git remote add origin https://github.com/<USERNAME>/routelens.git
    git push -u origin main
    ```
 3. В настройках репозитория: **Settings → Pages → Source: GitHub Actions**.

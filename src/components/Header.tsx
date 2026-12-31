@@ -33,7 +33,7 @@ export function Header({
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-lg font-bold tracking-tight text-slate-100">RuleTrace</h1>
+              <h1 className="text-lg font-bold tracking-tight text-slate-100">RouteLens</h1>
               <span className="inline-flex items-center text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
                 {FORMAT_LABELS[activeFormat]}
               </span>

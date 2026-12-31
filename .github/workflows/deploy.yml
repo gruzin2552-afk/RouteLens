@@ -1,4 +1,4 @@
-name: Deploy RuleTrace to GitHub Pages
+name: Deploy RouteLens to GitHub Pages
 
 on:
   push:
