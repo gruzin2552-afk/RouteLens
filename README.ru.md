@@ -4,7 +4,7 @@
 
 ![RouteLens — Песочница и аудитор фаерволов](docs/banner-ru.svg)
 
-[![Последний релиз](https://img.shields.io/badge/релиз-v1.0.4-22c55e)](https://github.com/gruzin2552-afk/RouteLens/releases/tag/v1.0.4)
+[![Последний релиз](https://img.shields.io/badge/релиз-v1.0.5-22c55e)](https://github.com/gruzin2552-afk/RouteLens/releases/tag/v1.0.5)
 ![100% Локально](https://img.shields.io/badge/приватность-100%25%20в%20браузере-10b981)
 ![Форматы](https://img.shields.io/badge/форматы-MikroTik%20%7C%20iptables%20%7C%20nftables%20%7C%20UFW-06b6d4)
 ![Языки](https://img.shields.io/badge/язык-RU%20%7C%20EN-6366f1)
@@ -27,14 +27,13 @@
 - **Безопасный CLI-патч:** генерирует готовые команды из Pre-Flight с подсказками про `Safe Mode (Ctrl+X)`, `iptables-apply` и `nft -c`.
 - **Поддержка RU / EN:** автоматически подхватывает язык браузера, плюс ручной переключатель `RU | EN` в шапке.
 
-## Что нового в v1.0.4
+## Что нового в v1.0.5
 
-Включает все улучшения безопасности и надёжности из `v1.0.3` и `v1.0.4`:
-
-- **Fail-closed Linux CLI-патчи и защита от инъекций:** сохраняются все разобранные матчеры (`dstAddress`, `srcPort`, `outInterface`, `connectionState`, `comment`, `!`, `multiport`, NAT-цепочки и `srcAddress`/`route` в UFW), корректно считаются позиции вставки по каждой цепочке (`-I CHAIN N`, `insert rule` / предупреждение `position <handle>`, пропуск синтетического `conntrack` в UFW, `place-before=N` в MikroTik), а генерация блокируется при неподдерживаемых полях или опасных символах shell-инъекции.
-- **Более безопасные Linux-парсеры (вердикт `UNKNOWN`):** отмечаются остаточные/неподдерживаемые выражения в `iptables` (`-m set`, `-m limit`, `--tcp-flags`, отрицание `! -p`), `nftables` (`@set`, `goto`, `vmap`, изоляция `table ip6/bridge/arp/netdev`) и `UFW` (`OpenSSH`, `LIMIT`, `on <iface>`).
-- **Исправление аудита catch-all DROP:** учитываются ограничения по интерфейсам (`in-interface-list=WAN`, `in-interface=ether1`), без ложного срабатывания на MikroTik Defconf (`in-interface-list=!LAN`).
-- **Анонимайзер IPv6 и секретов:** детерминированно маскирует публичные IPv6 и IPv4-mapped IPv6 (`::ffff:a.b.c.d`) с сохранением ULA, `%zone`, MAC и времени, а также затирает секреты без утечки в таблицу соответствий.
+- **Поддержка MikroTik `/ip service`:** парсятся `port=`, `disabled=`, `address=`; аудит пропускает отключённые сервисы, проверяет кастомные порты и понижает ограниченные по `address=` сервисы до `info`; Pre-Flight использует реальные порты WinBox/SSH; краткая сводка выводится в редакторе.
+- **Изоляция таблиц `iptables`:** `*mangle`, `*security` и `-t mangle` попадают в `ignoredSections`, больше не протекают в `filter`/`nat`/`raw` и не перетирают политики `*filter`.
+- **Нетерминальные правила `nftables`:** `meta mark`, `ct mark`, `notrack`, `queue` больше не теряются, а сохраняются с `unsupportedMatchers` → честный вердикт `UNKNOWN`.
+- **Fail-closed генератор CLI-патчей:** добавлена обработка удаления правил (`remove` в MikroTik, `-D` в `iptables`, `# MANUAL` в `nftables`/`UFW`), блокировка неоднозначных селекторов (`ambiguous`), предупреждения для Linux toggle, исправлен ложный `Reorder` при удалении и убран исполняемый `add rule` при вставке `nftables` в середину цепочки (выдаётся шаблон `position <handle>`).
+- **Прозрачность `UFW` и шаблон Issue:** пропущенные правила `OUT` и `(v6)` теперь явно отображаются в `ignoredSections` и аудите; добавлен шаблон GitHub Issue для обезличенных кейсов.
 
 Полная история релизов: [GitHub Releases](https://github.com/gruzin2552-afk/RouteLens/releases).
 
