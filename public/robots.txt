@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://gruzin2552-afk.github.io/RouteLens/sitemap.xml
