@@ -25,6 +25,12 @@
 - **Safe CLI Patch Generator:** exports ready-to-paste commands from Pre-Flight with `Safe Mode (Ctrl+X)`, `iptables-apply`, and `nft -c` safety reminders.
 - **Built-in RU / EN i18n:** auto-detects browser language with a manual `RU | EN` toggle in the header.
 
+## Screenshots
+
+![Packet Simulator](docs/screenshot-simulator.png)
+
+![Pre-Flight Sandbox](docs/screenshot-preflight.png)
+
 ## Why RouteLens? (Comparison)
 
 | Tool | Browser / Local | Formats | Packet Sim + NAT | Security Audit | Pre-Flight Diff + CLI Patch | Mask IPs |

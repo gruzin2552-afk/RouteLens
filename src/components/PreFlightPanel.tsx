@@ -222,7 +222,7 @@ export function PreFlightPanel({ locale, baseline }: PreFlightPanelProps) {
               </select>
               <input
                 type="text"
-                placeholder="dst-port (напр. 8291)"
+                placeholder={t.dstPortPlaceholder}
                 value={quickPort}
                 onChange={(e) => setQuickPort(e.target.value)}
                 className="bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono"
