@@ -258,6 +258,14 @@ export function ConfigEditor({ locale, value, onChange, parsed, onReset, onClear
                 MAC-WinBox: {parsed.macWinboxAllowedList}
               </div>
             )}
+            {parsed.ipServices && Object.keys(parsed.ipServices).length > 0 && (
+              <div className="text-[10px] text-slate-400 pt-0.5 break-words">
+                /ip service:{' '}
+                {Object.values(parsed.ipServices)
+                  .map((s) => (s.disabled ? `${s.name}:off` : `${s.name}:${s.port}${s.address ? ` (${s.address})` : ''}`))
+                  .join(', ')}
+              </div>
+            )}
             {parsed.format === 'mikrotik' && parsed.routerAddresses.length === 0 && (
               <div className="text-[10px] text-amber-400 pt-0.5">{t.noRouterIpsHint}</div>
             )}

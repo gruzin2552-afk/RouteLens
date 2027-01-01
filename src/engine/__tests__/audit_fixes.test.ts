@@ -62,7 +62,8 @@ set www disabled=yes`;
     const cfg = parseFirewallConfig(cfgText);
     expect(cfg.rules.filter).toHaveLength(1);
     expect(cfg.ignoredSections).toContain('/ipv6 firewall filter');
-    expect(cfg.ignoredSections).toContain('/ip service');
+    expect(cfg.ignoredSections).not.toContain('/ip service');
+    expect(cfg.ipServices?.www?.disabled).toBe(true);
   });
 
   it('4. DHCP-роутер без /ip address: Pre-Flight ловит lockout на input, а аудит предупреждает', () => {

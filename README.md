@@ -121,3 +121,9 @@ npm run build
 ```
 
 Serve the static `dist/` folder with any web server (e.g., Nginx) for air-gapped or internal networks. For development, run `npm run dev`.
+
+## Contributing / Share Edge Cases
+
+Want support for your firewall scenario faster (e.g., `mangle` + routing tables, `IPv6 firewall`, or any rule returning `UNKNOWN`)? Open an issue with a minimal **sanitized** snippet (1–2 rules per section), a test packet, and the expected verdict:
+
+- [Open a Firewall Config Case issue](https://github.com/gruzin2552-afk/RouteLens/issues/new/choose) *(use the **Mask IPs** button before pasting)*

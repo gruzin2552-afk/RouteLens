@@ -1,5 +1,5 @@
 import type { Locale } from '../i18n';
-import { isIpSpecBroaderOrEqual } from './ip';
+import { isIpSpecBroaderOrEqual, matchIpSpec } from './ip';
 import { simulatePacket } from './simulator';
 import type { AuditFinding, FirewallRule, FirewallTable, ParsedConfig, TestPacket } from './types';
 
@@ -51,15 +51,16 @@ interface WanProbeDef {
   severity: 'critical' | 'warning';
   risk: string;
   riskEn: string;
+  serviceName?: 'winbox' | 'ssh' | 'telnet' | 'api' | 'www';
 }
 
 const WAN_PROBES: WanProbeDef[] = [
-  { protocol: 'tcp', dstPort: 8291, name: 'WinBox (8291/tcp)', severity: 'critical', risk: 'Открытый доступ к управлению роутером из интернета (перебор паролей и эксплойты).', riskEn: 'Router management is exposed to the internet (brute-force and exploit risk).' },
-  { protocol: 'tcp', dstPort: 22, name: 'SSH (22/tcp)', severity: 'critical', risk: 'Открытый SSH наружу постоянно сканируется и атакуется ботнетами.', riskEn: 'Exposed SSH is constantly scanned and brute-forced by botnets.' },
-  { protocol: 'tcp', dstPort: 23, name: 'Telnet (23/tcp)', severity: 'critical', risk: 'Незашифрованный протокол управления открыт всему интернету.', riskEn: 'Unencrypted management protocol is exposed to the entire internet.' },
-  { protocol: 'tcp', dstPort: 8728, name: 'RouterOS API (8728/tcp)', severity: 'critical', risk: 'Незашифрованный API управления доступен извне.', riskEn: 'Unencrypted RouterOS management API is reachable from WAN.' },
+  { protocol: 'tcp', dstPort: 8291, name: 'WinBox (8291/tcp)', severity: 'critical', risk: 'Открытый доступ к управлению роутером из интернета (перебор паролей и эксплойты).', riskEn: 'Router management is exposed to the internet (brute-force and exploit risk).', serviceName: 'winbox' },
+  { protocol: 'tcp', dstPort: 22, name: 'SSH (22/tcp)', severity: 'critical', risk: 'Открытый SSH наружу постоянно сканируется и атакуется ботнетами.', riskEn: 'Exposed SSH is constantly scanned and brute-forced by botnets.', serviceName: 'ssh' },
+  { protocol: 'tcp', dstPort: 23, name: 'Telnet (23/tcp)', severity: 'critical', risk: 'Незашифрованный протокол управления открыт всему интернету.', riskEn: 'Unencrypted management protocol is exposed to the entire internet.', serviceName: 'telnet' },
+  { protocol: 'tcp', dstPort: 8728, name: 'RouterOS API (8728/tcp)', severity: 'critical', risk: 'Незашифрованный API управления доступен извне.', riskEn: 'Unencrypted RouterOS management API is reachable from WAN.', serviceName: 'api' },
   { protocol: 'udp', dstPort: 53, name: 'DNS (53/udp)', severity: 'critical', risk: 'Открытый DNS-резолвер позволяет использовать роутер для DDoS-атак (amplification).', riskEn: 'Open DNS resolver allows your router to be abused for DDoS amplification attacks.' },
-  { protocol: 'tcp', dstPort: 80, name: 'WebFig HTTP (80/tcp)', severity: 'warning', risk: 'Веб-интерфейс роутера доступен из WAN без шифрования.', riskEn: 'Router web interface is accessible from WAN over unencrypted HTTP.' },
+  { protocol: 'tcp', dstPort: 80, name: 'WebFig HTTP (80/tcp)', severity: 'warning', risk: 'Веб-интерфейс роутера доступен из WAN без шифрования.', riskEn: 'Router web interface is accessible from WAN over unencrypted HTTP.', serviceName: 'www' },
 ];
 
 const LINUX_WAN_PROBES: WanProbeDef[] = [
@@ -81,12 +82,25 @@ export function auditConfig(config: ParsedConfig, locale: Locale = 'ru'): AuditF
 
   // 1. Проверка открытых портов управления / БД / DNS из WAN
   for (const probe of probes) {
+    const svc =
+      config.format === 'mikrotik' && probe.serviceName
+        ? config.ipServices?.[probe.serviceName]
+        : undefined;
+    if (svc?.disabled === true) {
+      continue;
+    }
+    const effectivePort = svc && svc.port > 0 ? svc.port : probe.dstPort;
+    const effectiveName =
+      effectivePort !== probe.dstPort
+        ? probe.name.replace(String(probe.dstPort), String(effectivePort))
+        : probe.name;
+
     const packet: TestPacket = {
       srcIp: '203.0.113.55',
       dstIp: wan.ip,
       protocol: probe.protocol,
       srcPort: 54321,
-      dstPort: probe.dstPort,
+      dstPort: effectivePort,
       inInterface: wan.iface,
       connectionState: 'new',
       forceRouteType: 'input',
@@ -100,31 +114,56 @@ export function auditConfig(config: ParsedConfig, locale: Locale = 'ru'): AuditF
           ? en ? 'default policy DROP' : 'политика по умолчанию DROP'
           : en ? `rule #${res.decidingRule?.index}` : `правило #${res.decidingRule?.index}`;
 
-      findings.push({
-        id: `wan-open-${probe.protocol}-${probe.dstPort}`,
-        severity: probe.severity,
-        title: en
-          ? `Open port ${probe.name} from WAN (${wan.iface})`
-          : `Открыт порт ${probe.name} со стороны WAN (${wan.iface})`,
-        description: en
-          ? `${probe.riskEn} Test packet 203.0.113.55 → ${wan.ip}:${probe.dstPort} was allowed (${reasonText}).`
-          : `${probe.risk} Тестовый пакет 203.0.113.55 → ${wan.ip}:${probe.dstPort} был разрешён (${reasonText}).`,
-        recommendation:
-          config.format === 'mikrotik'
-            ? en
-              ? 'Add a drop rule for incoming WAN traffic in the input chain or restrict access using a trusted_admins address list.'
-              : 'Добавь закрывающее правило drop для входящих подключений из WAN в цепочке input или ограничь доступ списком trusted_admins.'
-            : en
-            ? `Block port ${probe.dstPort}/${probe.protocol} from the public internet or restrict it to a specific IP/VPN subnet.`
-            : `Закрой порт ${probe.dstPort}/${probe.protocol} от всех или ограничь доступ конкретным IP/VPN-подсетью.`,
-        ruleIds:
-          res.decidingRule &&
-          res.decidingRule !== 'IMPLICIT_DEFAULT_ACCEPT' &&
-          res.decidingRule !== 'IMPLICIT_DEFAULT_DROP'
-            ? [res.decidingRule.id]
-            : undefined,
-        probePacket: packet,
-      });
+      const restrictedByService = Boolean(svc?.address && !matchIpSpec(packet.srcIp, svc.address));
+
+      if (restrictedByService) {
+        findings.push({
+          id: `wan-service-restricted-${probe.protocol}-${effectivePort}`,
+          severity: 'info',
+          title: en
+            ? `Port ${effectiveName} allowed by firewall, restricted by /ip service (${svc!.address})`
+            : `Порт ${effectiveName} разрешён фаерволом, но ограничен в /ip service (${svc!.address})`,
+          description: en
+            ? `Test packet 203.0.113.55 → ${wan.ip}:${effectivePort} was allowed by firewall (${reasonText}), but /ip service restricts ${probe.serviceName} to ${svc!.address}.`
+            : `Тестовый пакет 203.0.113.55 → ${wan.ip}:${effectivePort} пропущен фаерволом (${reasonText}), но в /ip service доступ к ${probe.serviceName} ограничен списком ${svc!.address}.`,
+          recommendation: en
+            ? 'Consider blocking WAN access at the firewall input chain as well for defense-in-depth.'
+            : 'Рекомендуется закрыть доступ из WAN и на уровне цепочки input фаервола (глубокая эшелонированная защита).',
+          ruleIds:
+            res.decidingRule &&
+            res.decidingRule !== 'IMPLICIT_DEFAULT_ACCEPT' &&
+            res.decidingRule !== 'IMPLICIT_DEFAULT_DROP'
+              ? [res.decidingRule.id]
+              : undefined,
+          probePacket: packet,
+        });
+      } else {
+        findings.push({
+          id: `wan-open-${probe.protocol}-${effectivePort}`,
+          severity: probe.severity,
+          title: en
+            ? `Open port ${effectiveName} from WAN (${wan.iface})`
+            : `Открыт порт ${effectiveName} со стороны WAN (${wan.iface})`,
+          description: en
+            ? `${probe.riskEn} Test packet 203.0.113.55 → ${wan.ip}:${effectivePort} was allowed (${reasonText}).`
+            : `${probe.risk} Тестовый пакет 203.0.113.55 → ${wan.ip}:${effectivePort} был разрешён (${reasonText}).`,
+          recommendation:
+            config.format === 'mikrotik'
+              ? en
+                ? 'Add a drop rule for incoming WAN traffic in the input chain or restrict access using a trusted_admins address list.'
+                : 'Добавь закрывающее правило drop для входящих подключений из WAN в цепочке input или ограничь доступ списком trusted_admins.'
+              : en
+              ? `Block port ${effectivePort}/${probe.protocol} from the public internet or restrict it to a specific IP/VPN subnet.`
+              : `Закрой порт ${effectivePort}/${probe.protocol} от всех или ограничь доступ конкретным IP/VPN-подсетью.`,
+          ruleIds:
+            res.decidingRule &&
+            res.decidingRule !== 'IMPLICIT_DEFAULT_ACCEPT' &&
+            res.decidingRule !== 'IMPLICIT_DEFAULT_DROP'
+              ? [res.decidingRule.id]
+              : undefined,
+          probePacket: packet,
+        });
+      }
     }
   }
 
@@ -343,11 +382,11 @@ export function auditConfig(config: ParsedConfig, locale: Locale = 'ru'): AuditF
         ? `Ignored config sections: ${config.ignoredSections.length}`
         : `Проигнорированные секции конфига: ${config.ignoredSections.length}`,
       description: en
-        ? `Not analyzed yet: ${config.ignoredSections.join(', ')}. Note: disabled services in /ip service are not checked, so an audit finding may refer to a port whose service is disabled.`
-        : `Пока не анализируются: ${config.ignoredSections.join(', ')}. Обрати внимание: /ip service не проверяется, поэтому аудит может отметить порт, сервис которого отключён.`,
+        ? `Not analyzed yet: ${config.ignoredSections.join(', ')}.`
+        : `Пока не анализируются: ${config.ignoredSections.join(', ')}.`,
       recommendation: en
-        ? 'Review ignored sections manually (especially /ip service, /ipv6 firewall, /ip firewall mangle, and static routes).'
-        : 'Проверь проигнорированные секции вручную (особенно /ip service, /ipv6 firewall, /ip firewall mangle и маршруты).',
+        ? 'Review ignored sections manually (especially /ipv6 firewall, /ip firewall mangle, and /ip route).'
+        : 'Проверь проигнорированные секции вручную (особенно /ipv6 firewall, /ip firewall mangle и /ip route).',
     });
   }
 

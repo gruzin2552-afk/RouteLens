@@ -50,6 +50,13 @@ export interface AddressListEntry {
   comment?: string;
 }
 
+export interface RouterService {
+  name: string;
+  port: number;
+  disabled: boolean;
+  address?: string;
+}
+
 export interface ParsedConfig {
   format: FirewallFormat;
   defaultPolicies: {
@@ -61,6 +68,7 @@ export interface ParsedConfig {
   routerAddresses: RouterAddress[];
   addressLists: Record<string, AddressListEntry[]>;
   macWinboxAllowedList?: string;
+  ipServices?: Record<string, RouterService>;
   ignoredSections?: string[];
   rules: {
     raw: FirewallRule[];

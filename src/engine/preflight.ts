@@ -22,85 +22,106 @@ export function buildDefaultProbes(config: ParsedConfig, locale: Locale = 'ru'):
   const wan = getPrimaryWan(config);
   const lan = getPrimaryLan(config);
 
+  const winboxSvc = config.ipServices?.['winbox'];
+  const sshSvc = config.ipServices?.['ssh'];
+  const winboxPort = winboxSvc && winboxSvc.port > 0 ? winboxSvc.port : 8291;
+  const sshPort = sshSvc && sshSvc.port > 0 ? sshSvc.port : 22;
+
+  const mikrotikProbes: PreFlightProbe[] = [];
+  if (!winboxSvc?.disabled) {
+    mikrotikProbes.push({
+      id: 'lan-winbox',
+      label:
+        winboxPort !== 8291
+          ? en ? `WinBox (${winboxPort}) from LAN (${lan.iface})` : `WinBox (${winboxPort}) из LAN (${lan.iface})`
+          : en ? `WinBox from LAN (${lan.iface})` : `WinBox из LAN (${lan.iface})`,
+      expectedVerdict: 'ACCEPT',
+      probePacket: {
+        srcIp: lan.clientIp,
+        dstIp: lan.routerIp,
+        protocol: 'tcp',
+        srcPort: 51200,
+        dstPort: winboxPort,
+        inInterface: lan.iface,
+        connectionState: 'new',
+        forceRouteType: 'input',
+      },
+    });
+  }
+  if (!sshSvc?.disabled) {
+    mikrotikProbes.push({
+      id: 'lan-ssh',
+      label:
+        sshPort !== 22
+          ? en ? `SSH (${sshPort}) from LAN (${lan.iface})` : `SSH (${sshPort}) из LAN (${lan.iface})`
+          : en ? `SSH from LAN (${lan.iface})` : `SSH из LAN (${lan.iface})`,
+      expectedVerdict: 'ACCEPT',
+      probePacket: {
+        srcIp: lan.clientIp,
+        dstIp: lan.routerIp,
+        protocol: 'tcp',
+        srcPort: 51201,
+        dstPort: sshPort,
+        inInterface: lan.iface,
+        connectionState: 'new',
+        forceRouteType: 'input',
+      },
+    });
+  }
+  mikrotikProbes.push({
+    id: 'lan-https-inet',
+    label: en ? 'Internet HTTPS (443) from LAN' : 'Интернет HTTPS (443) из LAN',
+    expectedVerdict: 'ACCEPT',
+    probePacket: {
+      srcIp: lan.clientIp,
+      dstIp: '1.1.1.1',
+      protocol: 'tcp',
+      srcPort: 51202,
+      dstPort: 443,
+      inInterface: lan.iface,
+      connectionState: 'new',
+      forceRouteType: 'forward',
+    },
+  });
+  if (!winboxSvc?.disabled) {
+    mikrotikProbes.push({
+      id: 'wan-winbox-attack',
+      label:
+        winboxPort !== 8291
+          ? en ? `WinBox (${winboxPort}) from WAN (${wan.iface})` : `Вход WinBox (${winboxPort}) из WAN (${wan.iface})`
+          : en ? `WinBox from WAN (${wan.iface})` : `Вход WinBox из WAN (${wan.iface})`,
+      expectedVerdict: 'DROP',
+      probePacket: {
+        srcIp: '203.0.113.55',
+        dstIp: wan.ip,
+        protocol: 'tcp',
+        srcPort: 55100,
+        dstPort: winboxPort,
+        inInterface: wan.iface,
+        connectionState: 'new',
+        forceRouteType: 'input',
+      },
+    });
+  }
+  mikrotikProbes.push({
+    id: 'wan-dns-attack',
+    label: en ? `DNS 53/udp from WAN (${wan.iface})` : `Вход DNS 53/udp из WAN (${wan.iface})`,
+    expectedVerdict: 'DROP',
+    probePacket: {
+      srcIp: '203.0.113.55',
+      dstIp: wan.ip,
+      protocol: 'udp',
+      srcPort: 55101,
+      dstPort: 53,
+      inInterface: wan.iface,
+      connectionState: 'new',
+      forceRouteType: 'input',
+    },
+  });
+
   const probes: PreFlightProbe[] =
     config.format === 'mikrotik'
-      ? [
-          {
-            id: 'lan-winbox',
-            label: en ? `WinBox from LAN (${lan.iface})` : `WinBox из LAN (${lan.iface})`,
-            expectedVerdict: 'ACCEPT',
-            probePacket: {
-              srcIp: lan.clientIp,
-              dstIp: lan.routerIp,
-              protocol: 'tcp',
-              srcPort: 51200,
-              dstPort: 8291,
-              inInterface: lan.iface,
-              connectionState: 'new',
-              forceRouteType: 'input',
-            },
-          },
-          {
-            id: 'lan-ssh',
-            label: en ? `SSH from LAN (${lan.iface})` : `SSH из LAN (${lan.iface})`,
-            expectedVerdict: 'ACCEPT',
-            probePacket: {
-              srcIp: lan.clientIp,
-              dstIp: lan.routerIp,
-              protocol: 'tcp',
-              srcPort: 51201,
-              dstPort: 22,
-              inInterface: lan.iface,
-              connectionState: 'new',
-              forceRouteType: 'input',
-            },
-          },
-          {
-            id: 'lan-https-inet',
-            label: en ? 'Internet HTTPS (443) from LAN' : 'Интернет HTTPS (443) из LAN',
-            expectedVerdict: 'ACCEPT',
-            probePacket: {
-              srcIp: lan.clientIp,
-              dstIp: '1.1.1.1',
-              protocol: 'tcp',
-              srcPort: 51202,
-              dstPort: 443,
-              inInterface: lan.iface,
-              connectionState: 'new',
-              forceRouteType: 'forward',
-            },
-          },
-          {
-            id: 'wan-winbox-attack',
-            label: en ? `WinBox from WAN (${wan.iface})` : `Вход WinBox из WAN (${wan.iface})`,
-            expectedVerdict: 'DROP',
-            probePacket: {
-              srcIp: '203.0.113.55',
-              dstIp: wan.ip,
-              protocol: 'tcp',
-              srcPort: 55100,
-              dstPort: 8291,
-              inInterface: wan.iface,
-              connectionState: 'new',
-              forceRouteType: 'input',
-            },
-          },
-          {
-            id: 'wan-dns-attack',
-            label: en ? `DNS 53/udp from WAN (${wan.iface})` : `Вход DNS 53/udp из WAN (${wan.iface})`,
-            expectedVerdict: 'DROP',
-            probePacket: {
-              srcIp: '203.0.113.55',
-              dstIp: wan.ip,
-              protocol: 'udp',
-              srcPort: 55101,
-              dstPort: 53,
-              inInterface: wan.iface,
-              connectionState: 'new',
-              forceRouteType: 'input',
-            },
-          },
-        ]
+      ? mikrotikProbes
       : [
           {
             id: 'linux-ssh',

@@ -215,8 +215,100 @@ const KNOWN_SECTIONS = [
   '/ip firewall raw',
   '/ip firewall nat',
   '/ip firewall filter',
+  '/ip service',
   '/tool mac-server mac-winbox',
 ];
+
+const DEFAULT_ROUTEROS_SERVICE_PORTS: Record<string, number> = {
+  ftp: 21,
+  ssh: 22,
+  telnet: 23,
+  www: 80,
+  'www-ssl': 443,
+  winbox: 8291,
+  api: 8728,
+  'api-ssl': 8729,
+};
+
+function processIpServiceCommand(commandLine: string, config: ParsedConfig): void {
+  const m = commandLine.match(/^(set|disable|enable)\s+(.*)$/i);
+  if (!m) return;
+  const cmd = m[1].toLowerCase();
+  let args = m[2].trim();
+  const names: string[] = [];
+
+  // [ find default-name=XXX ] или [ find name=XXX ]
+  const findMatch = args.match(/\[\s*find\s+[^\]]*(?:default-name|name)=("[^"]+"|\S+)[^\]]*\]/i);
+  if (findMatch) {
+    const rawTarget = findMatch[1].replace(/^"|"$/g, '').trim();
+    if (rawTarget) {
+      for (const n of rawTarget.split(',')) {
+        const clean = n.trim().toLowerCase();
+        if (clean) names.push(clean);
+      }
+    }
+    args = args.replace(findMatch[0], ' ').trim();
+  }
+
+  // Первый позиционный токен без '=', если имена ещё не найдены
+  if (names.length === 0) {
+    const posMatch = args.match(/^("[^"]+"|[^\s=]+)(?:\s+|$)/);
+    if (posMatch && !posMatch[1].startsWith('[')) {
+      const rawTarget = posMatch[1].replace(/^"|"$/g, '').trim();
+      for (const n of rawTarget.split(',')) {
+        const clean = n.trim().toLowerCase();
+        if (clean) names.push(clean);
+      }
+      args = args.slice(posMatch[0].length).trim();
+    }
+  }
+
+  const params = parseKeyValues(args);
+
+  if (names.length === 0 && params['numbers']) {
+    for (const n of params['numbers'].split(',')) {
+      const clean = n.trim().toLowerCase();
+      if (clean) names.push(clean);
+    }
+  }
+
+  if (names.length === 0) return;
+
+  if (!config.ipServices) {
+    config.ipServices = {};
+  }
+
+  for (const name of names) {
+    const existing = config.ipServices[name] ?? {
+      name,
+      port: DEFAULT_ROUTEROS_SERVICE_PORTS[name] ?? 0,
+      disabled: false,
+    };
+
+    if (params['port'] !== undefined) {
+      const parsedPort = Number(params['port']);
+      if (Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535) {
+        existing.port = parsedPort;
+      }
+    }
+
+    if (cmd === 'disable') {
+      existing.disabled = true;
+    } else if (cmd === 'enable') {
+      existing.disabled = false;
+    } else if (params['disabled'] !== undefined) {
+      const val = params['disabled'].toLowerCase();
+      existing.disabled = val === 'yes' || val === 'true';
+    }
+
+    if (Object.prototype.hasOwnProperty.call(params, 'address')) {
+      const addr = params['address'].trim();
+      existing.address = addr || undefined;
+    }
+
+    config.ipServices[name] = existing;
+  }
+}
 
 export function parseRouterOsConfig(text: string): ParsedConfig {
   const config: ParsedConfig = {
@@ -260,6 +352,10 @@ export function parseRouterOsConfig(text: string): ParsedConfig {
         }
         continue;
       }
+      if (matchedSection === '/ip service' && /^(set|disable|enable)\s+/i.test(rest)) {
+        processIpServiceCommand(rest, config);
+        continue;
+      }
       if (!rest.startsWith('add ')) {
         continue;
       }
@@ -272,6 +368,11 @@ export function parseRouterOsConfig(text: string): ParsedConfig {
       if (params['allowed-interface-list']) {
         config.macWinboxAllowedList = params['allowed-interface-list'];
       }
+      continue;
+    }
+
+    if (currentSection === '/ip service' && /^(set|disable|enable)\s+/i.test(line)) {
+      processIpServiceCommand(line, config);
       continue;
     }
 
