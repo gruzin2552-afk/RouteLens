@@ -4,6 +4,7 @@
 
 ![RouteLens — Песочница и аудитор фаерволов](docs/banner-ru.svg)
 
+[![Последний релиз](https://img.shields.io/badge/релиз-v1.0.4-22c55e)](https://github.com/gruzin2552-afk/RouteLens/releases/tag/v1.0.4)
 ![100% Локально](https://img.shields.io/badge/приватность-100%25%20в%20браузере-10b981)
 ![Форматы](https://img.shields.io/badge/форматы-MikroTik%20%7C%20iptables%20%7C%20nftables%20%7C%20UFW-06b6d4)
 ![Языки](https://img.shields.io/badge/язык-RU%20%7C%20EN-6366f1)
@@ -25,6 +26,17 @@
 - **«Замазать IP»:** детерминированная замена реальных публичных IP на тестовые адреса RFC 5737 перед отправкой конфига в чат или на форум.
 - **Безопасный CLI-патч:** генерирует готовые команды из Pre-Flight с подсказками про `Safe Mode (Ctrl+X)`, `iptables-apply` и `nft -c`.
 - **Поддержка RU / EN:** автоматически подхватывает язык браузера, плюс ручной переключатель `RU | EN` в шапке.
+
+## Что нового в v1.0.4
+
+Включает все улучшения безопасности и надёжности из `v1.0.3` и `v1.0.4`:
+
+- **Fail-closed Linux CLI-патчи и защита от инъекций:** сохраняются все разобранные матчеры (`dstAddress`, `srcPort`, `outInterface`, `connectionState`, `comment`, `!`, `multiport`, NAT-цепочки и `srcAddress`/`route` в UFW), корректно считаются позиции вставки по каждой цепочке (`-I CHAIN N`, `insert rule` / предупреждение `position <handle>`, пропуск синтетического `conntrack` в UFW, `place-before=N` в MikroTik), а генерация блокируется при неподдерживаемых полях или опасных символах shell-инъекции.
+- **Более безопасные Linux-парсеры (вердикт `UNKNOWN`):** отмечаются остаточные/неподдерживаемые выражения в `iptables` (`-m set`, `-m limit`, `--tcp-flags`, отрицание `! -p`), `nftables` (`@set`, `goto`, `vmap`, изоляция `table ip6/bridge/arp/netdev`) и `UFW` (`OpenSSH`, `LIMIT`, `on <iface>`).
+- **Исправление аудита catch-all DROP:** учитываются ограничения по интерфейсам (`in-interface-list=WAN`, `in-interface=ether1`), без ложного срабатывания на MikroTik Defconf (`in-interface-list=!LAN`).
+- **Анонимайзер IPv6 и секретов:** детерминированно маскирует публичные IPv6 и IPv4-mapped IPv6 (`::ffff:a.b.c.d`) с сохранением ULA, `%zone`, MAC и времени, а также затирает секреты без утечки в таблицу соответствий.
+
+Полная история релизов: [GitHub Releases](https://github.com/gruzin2552-afk/RouteLens/releases).
 
 ## Скриншоты
 

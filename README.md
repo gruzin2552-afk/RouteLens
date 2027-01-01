@@ -4,6 +4,7 @@
 
 ![RouteLens — Firewall Sandbox & Auditor](docs/banner.svg)
 
+[![Latest Release](https://img.shields.io/badge/release-v1.0.4-22c55e)](https://github.com/gruzin2552-afk/RouteLens/releases/tag/v1.0.4)
 ![100% Client-Side](https://img.shields.io/badge/privacy-100%25%20client--side-10b981)
 ![Formats](https://img.shields.io/badge/formats-MikroTik%20%7C%20iptables%20%7C%20nftables%20%7C%20UFW-06b6d4)
 ![Languages](https://img.shields.io/badge/i18n-EN%20%7C%20RU-6366f1)
@@ -25,6 +26,17 @@
 - **IP Anonymizer ("Mask IPs"):** deterministically replaces real public IPs with RFC 5737 test ranges before sharing configs in chats or forums.
 - **Safe CLI Patch Generator:** exports ready-to-paste commands from Pre-Flight with `Safe Mode (Ctrl+X)`, `iptables-apply`, and `nft -c` safety reminders.
 - **Built-in RU / EN i18n:** auto-detects browser language with a manual `RU | EN` toggle in the header.
+
+## What's New in v1.0.4
+
+Includes all security & reliability improvements from `v1.0.3` and `v1.0.4`:
+
+- **Fail-closed Linux CLI patches & injection guard:** preserves parsed matchers (`dstAddress`, `srcPort`, `outInterface`, `connectionState`, `comment`, `!`, `multiport`, NAT chains, and `srcAddress`/`route` in UFW), computes accurate per-chain insert positions (`-I CHAIN N`, `insert rule` / `position <handle>` warning, skips synthetic `conntrack` rules in UFW, `place-before=N` in MikroTik), and blocks patch generation on unsupported fields or unsafe shell-injection characters.
+- **Safer Linux parsers (`UNKNOWN` verdict):** flags residual/unsupported expressions in `iptables` (`-m set`, `-m limit`, `--tcp-flags`, `! -p` negation), `nftables` (`@set`, `goto`, `vmap`, isolates `table ip6/bridge/arp/netdev`), and `UFW` (`OpenSSH`, `LIMIT`, `on <iface>`).
+- **Catch-all DROP audit fix:** respects interface constraints (`in-interface-list=WAN`, `in-interface=ether1`) as incomplete catch-alls without false positives on MikroTik Defconf (`in-interface-list=!LAN`).
+- **IPv6 & secret anonymizer:** deterministically masks public IPv6 and IPv4-mapped IPv6 (`::ffff:a.b.c.d`) while preserving ULA, `%zone`, MACs, and timestamps, and redacts secrets without leaking them into the mappings table.
+
+Full release history: [GitHub Releases](https://github.com/gruzin2552-afk/RouteLens/releases).
 
 ## Screenshots
 
