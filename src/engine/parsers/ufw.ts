@@ -39,6 +39,8 @@ export function parseUfwConfig(text: string): ParsedConfig {
     connectionState: 'established,related',
   });
 
+  let hasIgnoredIpv6 = false;
+  let hasIgnoredOut = false;
   const lines = text.replace(/\r\n/g, '\n').split('\n');
 
   for (const rawLine of lines) {
@@ -64,7 +66,10 @@ export function parseUfwConfig(text: string): ParsedConfig {
     }
 
     // Пропускаем IPv6-дубли в `ufw status`
-    if (/\(v6\)/i.test(line)) continue;
+    if (/\(v6\)/i.test(line)) {
+      hasIgnoredIpv6 = true;
+      continue;
+    }
 
     // Строка вида:
     //   [ 1] 22/tcp ALLOW IN Anywhere
@@ -80,7 +85,10 @@ export function parseUfwConfig(text: string): ParsedConfig {
       const dir = (statusMatch[3] ?? 'IN').toUpperCase();
       let fromPart = (statusMatch[4] ?? '').trim();
 
-      if (dir === 'OUT') continue;
+      if (dir === 'OUT') {
+        hasIgnoredOut = true;
+        continue;
+      }
       const chain = dir === 'FWD' ? 'forward' : 'input';
       const action =
         actRaw === 'ALLOW' || actRaw === 'LIMIT'
@@ -221,6 +229,13 @@ export function parseUfwConfig(text: string): ParsedConfig {
         unsupportedMatchers: Object.keys(unsupported).length > 0 ? unsupported : undefined,
       });
     }
+  }
+
+  const ignoredSections: string[] = [];
+  if (hasIgnoredOut) ignoredSections.push('UFW OUT rules');
+  if (hasIgnoredIpv6) ignoredSections.push('UFW IPv6 (v6) rules');
+  if (ignoredSections.length > 0) {
+    config.ignoredSections = ignoredSections;
   }
 
   return config;

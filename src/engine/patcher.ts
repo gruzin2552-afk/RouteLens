@@ -135,7 +135,10 @@ function formatMikrotikAdd(
   return parts.join(' ');
 }
 
-function buildMikrotikSelector(rule: FirewallRule, allRulesInTable: FirewallRule[]): { selector: string; ambiguous: boolean } {
+function buildMikrotikSelector(
+  rule: FirewallRule,
+  allRulesInTable: FirewallRule[]
+): { selector: string; ambiguous: boolean; byIndex: boolean } {
   if (rule.comment) {
     const sameCommentInChain = allRulesInTable.filter(
       (r) => r.chain === rule.chain && r.comment === rule.comment
@@ -147,11 +150,19 @@ function buildMikrotikSelector(rule: FirewallRule, allRulesInTable: FirewallRule
       if (rule.protocol) parts.push(`protocol=${rule.protocol}`);
       if (rule.dstPort) parts.push(`dst-port=${rule.dstPort}`);
       if (rule.inInterfaceList) parts.push(`in-interface-list=${formatRouterOsValue(rule.inInterfaceList)}`);
-      return { selector: `[find ${parts.join(' ')}]`, ambiguous: true };
+      const exactMatches = sameCommentInChain.filter(
+        (r) =>
+          r.action === rule.action &&
+          (r.connectionState ?? '') === (rule.connectionState ?? '') &&
+          (r.protocol ?? '') === (rule.protocol ?? '') &&
+          (r.dstPort ?? '') === (rule.dstPort ?? '') &&
+          (r.inInterfaceList ?? '') === (rule.inInterfaceList ?? '')
+      );
+      return { selector: `[find ${parts.join(' ')}]`, ambiguous: exactMatches.length > 1, byIndex: false };
     }
-    return { selector: `[find ${parts.join(' ')}]`, ambiguous: false };
+    return { selector: `[find ${parts.join(' ')}]`, ambiguous: false, byIndex: false };
   }
-  return { selector: `${rule.index - 1}`, ambiguous: false };
+  return { selector: `${rule.index - 1}`, ambiguous: false, byIndex: true };
 }
 
 function collectUnsupportedCliFields(
@@ -527,13 +538,14 @@ function formatNftablesAdd(
     parts.push(`comment "${escapeDoubleQuoted(rule.comment)}"`);
   }
 
-  const cmd = parts.join(' ');
   if (!isAtEndOfChain && posInChain > 0) {
-    const note = `nftables: rule should be inserted at position ${posInChain + 1} in ${family} ${tableName} ${chainName} — use 'sudo nft -a list chain ${family} ${tableName} ${chainName}' and 'position <handle>'`;
+    const note = `nftables: rule should be inserted at position ${posInChain + 1} in ${family} ${tableName} ${chainName} — use 'sudo nft -a list chain ${family} ${tableName} ${chainName}' and replace <handle> with 'position <handle>'`;
     warnings.push(note);
-    return `# ${note}\n${cmd}`;
+    const handleParts = [...parts];
+    handleParts[0] = `sudo nft add rule ${family} ${tableName} ${chainName} position <handle>`;
+    return `# MANUAL (${note})\n# ${handleParts.join(' ')}`;
   }
-  return cmd;
+  return parts.join(' ');
 }
 
 const UFW_SUPPORTED = new Set([
@@ -646,6 +658,7 @@ export function generateSafePatch(
     const baseList = baseline.rules[table];
     const modList = modified.rules[table];
     const baseById = new Map(baseList.map((r) => [r.id, r]));
+    const modById = new Map(modList.map((r) => [r.id, r]));
 
     // 1. Новые правила
     modList.forEach((rule, idx) => {
@@ -667,50 +680,100 @@ export function generateSafePatch(
       }
     });
 
-    // 2. Включение/выключение существующих правил
+    // 2. Удалённые правила
+    for (const rule of baseList) {
+      if (modById.has(rule.id)) continue;
+      if (fmt === 'mikrotik') {
+        const { selector, ambiguous, byIndex } = buildMikrotikSelector(rule, baseList);
+        if (hasControlChars(rule.comment ?? '') || ambiguous) {
+          const msg = `BLOCKED (mikrotik): ambiguous selector for remove in ${table}/${rule.chain} (comment="${rule.comment ?? ''}") — verify with /ip firewall ${table} print and remove manually`;
+          warnings.push(msg);
+          lines.push(`# ${msg}`);
+        } else if (byIndex) {
+          const msg = `MANUAL (mikrotik): rule ${table}/${rule.chain} #${rule.index} has no comment — verify with /ip firewall ${table} print and remove by number`;
+          warnings.push(msg);
+          lines.push(`# ${msg}`);
+        } else {
+          lines.push(`/ip firewall ${table} remove ${selector}`);
+        }
+      } else if (fmt === 'iptables') {
+        const raw = rule.rawLine.trim();
+        const sameRawCount = baseList.filter((r) => r.rawLine.trim() === raw).length;
+        const appendMatch = raw.match(/^(?:sudo\s+)?(?:iptables\s+)?(?:-t\s+\S+\s+)?-A\s+(.+)$/);
+        if (appendMatch && sameRawCount === 1 && !/[\r\n\0$`\\;|&<>]/.test(appendMatch[1])) {
+          const tblFlag = table !== 'filter' ? ` -t ${table}` : '';
+          lines.push(`sudo iptables${tblFlag} -D ${appendMatch[1]}`);
+        } else {
+          const msg = `MANUAL (iptables): delete rule ${table}/${rule.chain} #${rule.index} — check 'sudo iptables${table !== 'filter' ? ` -t ${table}` : ''} -L --line-numbers' and run -D <chain> <num>`;
+          warnings.push(msg);
+          lines.push(`# ${msg}  # ${raw}`);
+        }
+      } else if (fmt === 'nftables') {
+        const family = rule.nftFamily ?? 'inet';
+        const tableName = rule.nftTableName ?? table;
+        const chainName = rule.nftChainName ?? rule.chain;
+        const msg = `MANUAL (nftables): run 'sudo nft -a list chain ${family} ${tableName} ${chainName}' and 'sudo nft delete rule ${family} ${tableName} ${chainName} handle <handle>'`;
+        warnings.push(msg);
+        lines.push(`# ${msg}  # ${rule.rawLine}`);
+      } else {
+        if (rule.rawLine === 'Default conntrack: accept established,related') continue;
+        const msg = `MANUAL (ufw): run 'sudo ufw status numbered' and 'sudo ufw delete <num>'`;
+        warnings.push(msg);
+        lines.push(`# ${msg}  # ${rule.rawLine}`);
+      }
+    }
+
+    // 3. Включение/выключение существующих правил
     for (const rule of modList) {
       const orig = baseById.get(rule.id);
       if (!orig || orig.disabled === rule.disabled) continue;
       if (fmt === 'mikrotik') {
         const { selector, ambiguous } = buildMikrotikSelector(rule, baseList);
         if (ambiguous) {
+          const msg = `BLOCKED (mikrotik): ambiguous selector for set in ${table}/${rule.chain} (comment="${rule.comment ?? ''}") — verify with /ip firewall ${table} print`;
+          warnings.push(msg);
+          lines.push(`# ${msg}`);
+        } else {
           lines.push(
-            en
-              ? `# Multiple rules share comment "${rule.comment}" in chain ${rule.chain} — verify with /ip firewall ${table} print`
-              : `# Несколько правил с комментарием "${rule.comment}" в цепочке ${rule.chain} — проверь через /ip firewall ${table} print`
+            `/ip firewall ${table} set ${selector} disabled=${rule.disabled ? 'yes' : 'no'}`
           );
         }
-        lines.push(
-          `/ip firewall ${table} set ${selector} disabled=${rule.disabled ? 'yes' : 'no'}`
-        );
       } else {
+        const msg = `MANUAL (${fmt}): ${rule.disabled ? 'disable' : 'enable'} rule ${table}/${rule.chain} #${rule.index} (Linux firewalls have no disabled flag — edit/remove manually)`;
+        warnings.push(msg);
         lines.push(
           en
-            ? `# ${rule.disabled ? 'Disable' : 'Enable'} rule ${table}/${rule.chain} #${rule.index}: ${rule.rawLine}`
-            : `# ${rule.disabled ? 'Отключить' : 'Включить'} правило ${table}/${rule.chain} #${rule.index}: ${rule.rawLine}`
+            ? `# ${msg}: ${rule.rawLine}`
+            : `# MANUAL (${fmt}): ${rule.disabled ? 'отключить' : 'включить'} правило ${table}/${rule.chain} #${rule.index} (в Linux нет флага disabled — отредактируй вручную): ${rule.rawLine}`
         );
       }
     }
 
-    // 3. Изменение порядка существующих правил — генерируем конкретные команды move для MikroTik
-    const baseOrder = baseList.map((r) => r.id);
+    // 4. Изменение порядка существующих правил — сравниваем только оставшиеся правила (без удалённых)
+    const baseExistingOrder = baseList.filter((r) => modById.has(r.id)).map((r) => r.id);
     const modExisting = modList.filter((r) => baseById.has(r.id));
     const modExistingOrder = modExisting.map((r) => r.id);
-    if (baseOrder.join(',') !== modExistingOrder.join(',')) {
+    if (baseExistingOrder.join(',') !== modExistingOrder.join(',')) {
       if (fmt === 'mikrotik') {
         lines.push(
           en
             ? `# Reorder rules in /ip firewall ${table} (verify indices with /ip firewall ${table} print first):`
             : `# Перестановка правил в /ip firewall ${table} (сначала проверь номера через /ip firewall ${table} print):`
         );
-        const working = [...baseOrder];
+        const working = [...baseExistingOrder];
         for (let targetIdx = 0; targetIdx < modExistingOrder.length; targetIdx++) {
           const id = modExistingOrder[targetIdx];
           const curIdx = working.indexOf(id);
           if (curIdx !== targetIdx && curIdx !== -1) {
             const rule = baseById.get(id)!;
-            const { selector } = buildMikrotikSelector(rule, baseList);
-            lines.push(`/ip firewall ${table} move ${selector} destination=${targetIdx}`);
+            const { selector, ambiguous } = buildMikrotikSelector(rule, baseList);
+            if (ambiguous) {
+              const msg = `BLOCKED (mikrotik): ambiguous selector for move in ${table}/${rule.chain} (comment="${rule.comment ?? ''}") — reorder manually`;
+              warnings.push(msg);
+              lines.push(`# ${msg}`);
+            } else {
+              lines.push(`/ip firewall ${table} move ${selector} destination=${targetIdx}`);
+            }
             working.splice(curIdx, 1);
             working.splice(targetIdx, 0, id);
           }

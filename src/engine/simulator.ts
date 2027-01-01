@@ -269,12 +269,15 @@ function couldRuleAffectVerdict(
     // Любое неподдерживаемое правило в dstnat может изменить маршрут (input <-> forward) и вердикт
     return rule.chain === 'dstnat' || rule.action === 'jump';
   }
+  if (rule.action === 'log' || rule.action === 'passthrough' || rule.action === 'fasttrack-connection') {
+    return false;
+  }
   if (rule.action === 'jump' || rule.action === 'return') return true;
   if (rule.action === 'accept') return finalVerdict !== 'ACCEPT';
   if (rule.action === 'drop' || rule.action === 'reject' || rule.action === 'tarpit') {
     return finalVerdict === 'ACCEPT';
   }
-  return false;
+  return true;
 }
 
 export function simulatePacket(

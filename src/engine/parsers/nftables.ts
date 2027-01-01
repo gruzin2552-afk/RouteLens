@@ -144,6 +144,9 @@ export function parseNftablesConfig(text: string): ParsedConfig {
       line.startsWith('table ') ||
       line.startsWith('chain ') ||
       line.startsWith('type ') ||
+      /^policy\s+(accept|drop)\s*;?$/i.test(line) ||
+      /^flags\s+/i.test(line) ||
+      /^flush\s+/i.test(line) ||
       line === '{' ||
       line === '}'
     ) {
@@ -296,7 +299,25 @@ export function parseNftablesConfig(text: string): ParsedConfig {
     } else if (consume(/\blog\b/i, () => { rule.action = 'log'; })) {
       // handled
     } else {
-      continue;
+      const cleanedResidual = residual
+        .replace(/\bcounter\b/gi, ' ')
+        .replace(/;/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!cleanedResidual && Object.keys(unsupported).length === 0) {
+        continue;
+      }
+      if (/\bnotrack\b/i.test(line)) {
+        rule.action = 'notrack';
+      } else if (/\bqueue\b/i.test(line)) {
+        rule.action = 'queue';
+      } else if (/\b(?:meta|ct)\s+mark\s+set\b/i.test(line)) {
+        rule.action = 'mark';
+      } else {
+        rule.action = 'statement';
+      }
+      unsupported['nft-statement'] = cleanedResidual || line;
+      residual = '';
     }
 
     // Убираем безвредные мета-токены из остатка

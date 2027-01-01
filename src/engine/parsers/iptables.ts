@@ -80,7 +80,14 @@ export function parseIptablesConfig(text: string): ParsedConfig {
     parseWarnings: [],
   };
 
-  let currentTable: FirewallTable = 'filter';
+  let currentTable: FirewallTable | null = 'filter';
+  const ignoredSections: string[] = [];
+  const addIgnored = (sec: string) => {
+    const clean = sec.trim().toLowerCase();
+    if (clean && !ignoredSections.includes(clean)) {
+      ignoredSections.push(clean);
+    }
+  };
   const lines = text.replace(/\r\n/g, '\n').split('\n');
 
   for (const rawLine of lines) {
@@ -117,7 +124,15 @@ export function parseIptablesConfig(text: string): ParsedConfig {
       currentTable = 'filter';
       continue;
     }
-    if (line.startsWith('*') || line === 'COMMIT') continue;
+    if (line === 'COMMIT') {
+      currentTable = null;
+      continue;
+    }
+    if (line.startsWith('*')) {
+      currentTable = null;
+      addIgnored(line.split(/\s+/)[0]);
+      continue;
+    }
 
     // Политика цепочки: :INPUT DROP [0:0]
     if (line.startsWith(':')) {
@@ -133,10 +148,14 @@ export function parseIptablesConfig(text: string): ParsedConfig {
 
     // Команда iptables -t nat -A PREROUTING ... или -A INPUT ...
     let ruleLine = line.replace(/^sudo\s+/, '');
-    let table: FirewallTable = currentTable;
+    const isCliCmd = /^iptables\s+/i.test(ruleLine);
+    if (!isCliCmd && currentTable === null) {
+      continue;
+    }
+    let table: FirewallTable | null = isCliCmd ? 'filter' : currentTable;
 
-    if (ruleLine.startsWith('iptables ')) {
-      ruleLine = ruleLine.slice('iptables '.length).trim();
+    if (isCliCmd) {
+      ruleLine = ruleLine.replace(/^iptables\s+/i, '').trim();
     }
 
     const tokens = tokenizeArgs(ruleLine);
@@ -157,7 +176,12 @@ export function parseIptablesConfig(text: string): ParsedConfig {
 
       if (tok === '-t' && tokens[i + 1]) {
         const t = tokens[++i].toLowerCase();
-        if (t === 'raw' || t === 'nat' || t === 'filter') table = t;
+        if (t === 'raw' || t === 'nat' || t === 'filter') {
+          table = t;
+        } else {
+          table = null;
+          addIgnored(`*${t}`);
+        }
       } else if ((tok === '-A' || tok === '-I') && tokens[i + 1]) {
         chain = tokens[++i];
         // -I CHAIN <num>
@@ -215,7 +239,7 @@ export function parseIptablesConfig(text: string): ParsedConfig {
       }
     }
 
-    if (!chain || !rule.action) continue;
+    if (!table || !chain || !rule.action) continue;
     const index = config.rules[table].length + 1;
     config.rules[table].push({
       id: `${table}-${index}`,
@@ -239,6 +263,10 @@ export function parseIptablesConfig(text: string): ParsedConfig {
       jumpTarget: rule.jumpTarget,
       unsupportedMatchers: Object.keys(unsupported).length > 0 ? unsupported : undefined,
     });
+  }
+
+  if (ignoredSections.length > 0) {
+    config.ignoredSections = ignoredSections;
   }
 
   // Дефолтные интерфейсы и IP для работы симулятора из коробки
