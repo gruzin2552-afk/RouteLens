@@ -422,6 +422,13 @@ export function PreFlightPanel({ locale, baseline }: PreFlightPanelProps) {
                 {t.patchRegressWarn(regressions.length)}
               </div>
             )}
+            {patch.warnings.length > 0 && (
+              <div className="text-[11px] bg-amber-500/15 border border-amber-500/40 text-amber-200 rounded-lg px-2.5 py-1.5 space-y-1">
+                {patch.warnings.map((w, i) => (
+                  <div key={i}>{w}</div>
+                ))}
+              </div>
+            )}
             <pre className="bg-slate-950 border border-slate-800 rounded-lg p-3 text-[11px] font-mono text-cyan-200 overflow-x-auto whitespace-pre-wrap">
               {patch.commands}
             </pre>

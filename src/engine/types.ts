@@ -29,6 +29,9 @@ export interface FirewallRule {
   toAddresses?: string;
   toPorts?: string;
   jumpTarget?: string;
+  nftFamily?: string;
+  nftTableName?: string;
+  nftChainName?: string;
   unsupportedMatchers?: Record<string, string>;
   rawParams?: Record<string, string>;
 }

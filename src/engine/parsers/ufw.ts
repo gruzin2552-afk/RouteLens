@@ -1,5 +1,12 @@
 import type { ParsedConfig } from '../types';
 
+function addUnique(arr: string[], value?: string): void {
+  if (!value) return;
+  const clean = value.trim();
+  if (!clean) return;
+  if (!arr.includes(clean)) arr.push(clean);
+}
+
 export function parseUfwConfig(text: string): ParsedConfig {
   const config: ParsedConfig = {
     format: 'ufw',
@@ -36,7 +43,14 @@ export function parseUfwConfig(text: string): ParsedConfig {
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
-    if (!line || line.startsWith('#') || line.startsWith('---') || /^Status:/i.test(line) || /^To\s+Action/i.test(line) || /^Logging:/i.test(line)) {
+    if (
+      !line ||
+      line.startsWith('#') ||
+      line.startsWith('---') ||
+      /^Status:/i.test(line) ||
+      /^To\s+Action/i.test(line) ||
+      /^Logging:/i.test(line)
+    ) {
       continue;
     }
 
@@ -52,17 +66,51 @@ export function parseUfwConfig(text: string): ParsedConfig {
     // Пропускаем IPv6-дубли в `ufw status`
     if (/\(v6\)/i.test(line)) continue;
 
-    // Строка вида: [ 1] 22/tcp ALLOW IN Anywhere  или  80,443/tcp ALLOW IN 10.0.0.0/8
-    const statusMatch = line.match(/^(?:\[\s*\d+\]\s*)?(\S+)\s+(ALLOW|DENY|REJECT)\s*(IN|OUT|FWD)?\s*(.*)$/i);
+    // Строка вида:
+    //   [ 1] 22/tcp ALLOW IN Anywhere
+    //   22/tcp on eth0 ALLOW IN 10.0.0.5 # comment
+    //   OpenSSH ALLOW IN Anywhere
+    //   22/tcp LIMIT IN Anywhere
+    const statusMatch = line.match(
+      /^(?:\[\s*\d+\]\s*)?(.+?)\s+(ALLOW|DENY|REJECT|LIMIT)\s*(IN|OUT|FWD)?(?:\s+(.*))?$/i
+    );
     if (statusMatch) {
-      const toPart = statusMatch[1];
+      let toPart = statusMatch[1].trim();
       const actRaw = statusMatch[2].toUpperCase();
       const dir = (statusMatch[3] ?? 'IN').toUpperCase();
-      const fromPart = statusMatch[4].trim();
+      let fromPart = (statusMatch[4] ?? '').trim();
 
       if (dir === 'OUT') continue;
       const chain = dir === 'FWD' ? 'forward' : 'input';
-      const action = actRaw === 'ALLOW' ? 'accept' : actRaw === 'REJECT' ? 'reject' : 'drop';
+      const action =
+        actRaw === 'ALLOW' || actRaw === 'LIMIT'
+          ? 'accept'
+          : actRaw === 'REJECT'
+          ? 'reject'
+          : 'drop';
+
+      const unsupported: Record<string, string> = {};
+      if (actRaw === 'LIMIT') {
+        unsupported['ufw-limit'] = 'LIMIT';
+      }
+
+      const commentMatch = fromPart.match(/#\s*(.+)$/);
+      const comment = commentMatch ? commentMatch[1].trim() : undefined;
+      fromPart = fromPart.replace(/#.*$/, '').trim();
+
+      let inInterface: string | undefined;
+      const toOnMatch = toPart.match(/\bon\s+(\S+)/i);
+      if (toOnMatch) {
+        inInterface = toOnMatch[1];
+        addUnique(config.interfaces, inInterface);
+        toPart = toPart.replace(toOnMatch[0], '').trim();
+      }
+      const fromOnMatch = fromPart.match(/\bon\s+(\S+)/i);
+      if (fromOnMatch) {
+        if (!inInterface) inInterface = fromOnMatch[1];
+        addUnique(config.interfaces, fromOnMatch[1]);
+        fromPart = fromPart.replace(fromOnMatch[0], '').trim();
+      }
 
       let dstPort: string | undefined;
       let protocol: string | undefined;
@@ -72,15 +120,18 @@ export function parseUfwConfig(text: string): ParsedConfig {
         protocol = portProto[2]?.toLowerCase() ?? 'tcp';
       } else if (/^anywhere$/i.test(toPart)) {
         // any port
+      } else if (toPart) {
+        unsupported['ufw-app'] = toPart;
       }
 
-      const commentMatch = fromPart.match(/#\s*(.+)$/);
-      const comment = commentMatch ? commentMatch[1].trim() : undefined;
-      const fromClean = fromPart.replace(/#.*$/, '').trim();
-      const srcAddress =
-        fromClean && !/^anywhere$/i.test(fromClean) && /^\d+\.\d+\.\d+\.\d+/.test(fromClean)
-          ? fromClean
-          : undefined;
+      let srcAddress: string | undefined;
+      if (fromPart && !/^anywhere$/i.test(fromPart)) {
+        if (/^\d+\.\d+\.\d+\.\d+(?:\/\d{1,2})?$/.test(fromPart)) {
+          srcAddress = fromPart;
+        } else {
+          unsupported['ufw-from'] = fromPart;
+        }
+      }
 
       const index = config.rules.filter.length + 1;
       config.rules.filter.push({
@@ -95,15 +146,65 @@ export function parseUfwConfig(text: string): ParsedConfig {
         protocol,
         dstPort,
         srcAddress,
+        inInterface,
+        unsupportedMatchers: Object.keys(unsupported).length > 0 ? unsupported : undefined,
       });
       continue;
     }
 
-    // Команда вида: ufw allow 22/tcp
-    const cmdMatch = line.match(/^(?:sudo\s+)?ufw\s+(allow|deny|reject)\s+(\S+)/i);
+    // Команда вида: ufw [insert N] (allow|deny|reject|limit) ...
+    const cmdMatch = line.match(
+      /^(?:sudo\s+)?ufw\s+(?:insert\s+\d+\s+)?(allow|deny|reject|limit)\s+(.+)$/i
+    );
     if (cmdMatch) {
-      const action = cmdMatch[1].toLowerCase() === 'allow' ? 'accept' : cmdMatch[1].toLowerCase() === 'reject' ? 'reject' : 'drop';
-      const portProto = cmdMatch[2].match(/^([\d,:-]+)(?:\/(tcp|udp))?$/i);
+      const actRaw = cmdMatch[1].toLowerCase();
+      const rest = cmdMatch[2].trim();
+      const action =
+        actRaw === 'allow' || actRaw === 'limit'
+          ? 'accept'
+          : actRaw === 'reject'
+          ? 'reject'
+          : 'drop';
+      const unsupported: Record<string, string> = {};
+      if (actRaw === 'limit') unsupported['ufw-limit'] = 'LIMIT';
+
+      let work = rest;
+      let inInterface: string | undefined;
+      const onMatch = work.match(/\bon\s+(\S+)/i);
+      if (onMatch) {
+        inInterface = onMatch[1];
+        addUnique(config.interfaces, inInterface);
+        work = work.replace(onMatch[0], ' ');
+      }
+      work = work.replace(/^\s*in\b/i, ' ').trim();
+
+      let srcAddress: string | undefined;
+      let dstPort: string | undefined;
+      let protocol: string | undefined;
+
+      const fromToMatch = work.match(
+        /^from\s+(\S+)(?:\s+to\s+any)?(?:\s+port\s+([\d,:-]+))?(?:\s+proto\s+(tcp|udp))?\s*$/i
+      );
+      if (fromToMatch) {
+        if (!/^any$/i.test(fromToMatch[1])) {
+          if (/^\d+\.\d+\.\d+\.\d+(?:\/\d{1,2})?$/.test(fromToMatch[1])) {
+            srcAddress = fromToMatch[1];
+          } else {
+            unsupported['ufw-from'] = fromToMatch[1];
+          }
+        }
+        if (fromToMatch[2]) dstPort = fromToMatch[2].replace(/:/g, '-');
+        if (fromToMatch[3]) protocol = fromToMatch[3].toLowerCase();
+      } else {
+        const portProto = work.match(/^([\d,:-]+)(?:\/(tcp|udp))?$/i);
+        if (portProto) {
+          dstPort = portProto[1].replace(/:/g, '-');
+          protocol = portProto[2]?.toLowerCase() ?? 'tcp';
+        } else {
+          unsupported['ufw-expr'] = work;
+        }
+      }
+
       const index = config.rules.filter.length + 1;
       config.rules.filter.push({
         id: `filter-${index}`,
@@ -113,8 +214,11 @@ export function parseUfwConfig(text: string): ParsedConfig {
         action,
         disabled: false,
         rawLine: line,
-        dstPort: portProto ? portProto[1].replace(/:/g, '-') : undefined,
-        protocol: portProto?.[2]?.toLowerCase() ?? (portProto ? 'tcp' : undefined),
+        dstPort,
+        protocol,
+        srcAddress,
+        inInterface,
+        unsupportedMatchers: Object.keys(unsupported).length > 0 ? unsupported : undefined,
       });
     }
   }

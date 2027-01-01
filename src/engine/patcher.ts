@@ -79,48 +79,415 @@ function buildMikrotikSelector(rule: FirewallRule, allRulesInTable: FirewallRule
   return { selector: `${rule.index - 1}`, ambiguous: false };
 }
 
-function formatIptablesAdd(rule: FirewallRule, pos: number): string {
+function collectUnsupportedCliFields(
+  rule: FirewallRule,
+  supportedKeys: Set<string>
+): string[] {
+  const candidates: Array<[string, unknown]> = [
+    ['srcAddress', rule.srcAddress],
+    ['dstAddress', rule.dstAddress],
+    ['srcAddressList', rule.srcAddressList],
+    ['dstAddressList', rule.dstAddressList],
+    ['protocol', rule.protocol],
+    ['srcPort', rule.srcPort],
+    ['dstPort', rule.dstPort],
+    ['inInterface', rule.inInterface],
+    ['outInterface', rule.outInterface],
+    ['inInterfaceList', rule.inInterfaceList],
+    ['outInterfaceList', rule.outInterfaceList],
+    ['connectionState', rule.connectionState],
+    ['connectionNatState', rule.connectionNatState],
+    ['ipsecPolicy', rule.ipsecPolicy],
+    ['dstAddressType', rule.dstAddressType],
+    ['toAddresses', rule.toAddresses],
+    ['toPorts', rule.toPorts],
+    ['jumpTarget', rule.jumpTarget],
+  ];
+  const missing: string[] = [];
+  for (const [key, value] of candidates) {
+    if (value !== undefined && value !== '' && !supportedKeys.has(key)) {
+      missing.push(key);
+    }
+  }
+  if (rule.unsupportedMatchers && Object.keys(rule.unsupportedMatchers).length > 0) {
+    for (const k of Object.keys(rule.unsupportedMatchers)) {
+      missing.push(k);
+    }
+  }
+  return missing;
+}
+
+function blockedCliLine(
+  fmt: string,
+  rule: FirewallRule,
+  missing: string[],
+  warnings: string[]
+): string {
+  const msg = `BLOCKED (${fmt}): rule ${rule.table}/${rule.chain} has unsupported conditions (${missing.join(', ')}) — apply manually to avoid widening access`;
+  warnings.push(msg);
+  return `# ${msg}`;
+}
+
+function pushIptablesFlag(parts: string[], flag: string, value: string): void {
+  const trimmed = value.trim();
+  if (trimmed.startsWith('!')) {
+    parts.push('!', flag, trimmed.slice(1).trim());
+  } else {
+    parts.push(flag, trimmed);
+  }
+}
+
+function escapeDoubleQuoted(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+function mapIptablesChain(rule: FirewallRule): string {
+  const lower = rule.chain.toLowerCase();
+  if (rule.table === 'nat') {
+    if (lower === 'dstnat') return 'PREROUTING';
+    if (lower === 'srcnat') return 'POSTROUTING';
+    return rule.chain.toUpperCase();
+  }
+  if (rule.table === 'raw') {
+    if (lower === 'prerouting') return 'PREROUTING';
+    return rule.chain.toUpperCase();
+  }
+  if (lower === 'input') return 'INPUT';
+  if (lower === 'forward') return 'FORWARD';
+  if (lower === 'output') return 'OUTPUT';
+  return rule.chain;
+}
+
+const IPTABLES_SUPPORTED = new Set([
+  'srcAddress',
+  'dstAddress',
+  'protocol',
+  'srcPort',
+  'dstPort',
+  'inInterface',
+  'outInterface',
+  'connectionState',
+  'toAddresses',
+  'toPorts',
+  'jumpTarget',
+]);
+
+function formatIptablesAdd(rule: FirewallRule, pos: number, warnings: string[]): string {
+  const missing = collectUnsupportedCliFields(rule, IPTABLES_SUPPORTED);
+  if (missing.length > 0) {
+    return blockedCliLine('iptables', rule, missing, warnings);
+  }
+  if ((rule.srcPort || rule.dstPort) && !rule.protocol) {
+    return blockedCliLine('iptables', rule, ['protocol (required for ports)'], warnings);
+  }
+  if (rule.srcAddress && /[,\s]/.test(rule.srcAddress)) {
+    return blockedCliLine('iptables', rule, ['srcAddress (list)'], warnings);
+  }
+  if (rule.dstAddress && /[,\s]/.test(rule.dstAddress)) {
+    return blockedCliLine('iptables', rule, ['dstAddress (list)'], warnings);
+  }
+  if (rule.srcAddress && /\d-\d/.test(rule.srcAddress)) {
+    return blockedCliLine('iptables', rule, ['srcAddress (range)'], warnings);
+  }
+  if (rule.dstAddress && /\d-\d/.test(rule.dstAddress)) {
+    return blockedCliLine('iptables', rule, ['dstAddress (range)'], warnings);
+  }
+
   const tableFlag = rule.table !== 'filter' ? `-t ${rule.table} ` : '';
-  const chain = rule.chain.toUpperCase();
+  const chain = mapIptablesChain(rule);
   const verb = pos === 0 ? `-I ${chain} 1` : `-A ${chain}`;
   const parts = [`sudo iptables ${tableFlag}${verb}`];
-  if (rule.inInterface) parts.push(`-i ${rule.inInterface}`);
-  if (rule.protocol) parts.push(`-p ${rule.protocol}`);
-  if (rule.dstPort) parts.push(`--dport ${rule.dstPort}`);
-  if (rule.srcAddress) parts.push(`-s ${rule.srcAddress}`);
-  if (rule.action === 'dst-nat' && rule.toAddresses) {
-    parts.push(`-j DNAT --to-destination ${rule.toAddresses}${rule.toPorts ? `:${rule.toPorts}` : ''}`);
-  } else {
-    parts.push(`-j ${rule.action.toUpperCase()}`);
+
+  if (rule.inInterface) pushIptablesFlag(parts, '-i', rule.inInterface);
+  if (rule.outInterface) pushIptablesFlag(parts, '-o', rule.outInterface);
+  if (rule.protocol) pushIptablesFlag(parts, '-p', rule.protocol);
+  if (rule.srcAddress) pushIptablesFlag(parts, '-s', rule.srcAddress);
+  if (rule.dstAddress) pushIptablesFlag(parts, '-d', rule.dstAddress);
+
+  if (rule.srcPort) {
+    const val = rule.srcPort.replace(/-/g, ':');
+    const neg = val.startsWith('!');
+    const clean = neg ? val.slice(1).trim() : val;
+    if (clean.includes(',')) {
+      parts.push('-m', 'multiport');
+      if (neg) parts.push('!');
+      parts.push('--sports', clean);
+    } else {
+      if (neg) parts.push('!');
+      parts.push('--sport', clean);
+    }
   }
+
+  if (rule.dstPort) {
+    const val = rule.dstPort.replace(/-/g, ':');
+    const neg = val.startsWith('!');
+    const clean = neg ? val.slice(1).trim() : val;
+    if (clean.includes(',')) {
+      parts.push('-m', 'multiport');
+      if (neg) parts.push('!');
+      parts.push('--dports', clean);
+    } else {
+      if (neg) parts.push('!');
+      parts.push('--dport', clean);
+    }
+  }
+
+  if (rule.connectionState) {
+    const val = rule.connectionState.trim();
+    const neg = val.startsWith('!');
+    const clean = (neg ? val.slice(1).trim() : val).toUpperCase();
+    parts.push('-m', 'conntrack');
+    if (neg) parts.push('!');
+    parts.push('--ctstate', clean);
+  }
+
+  if (rule.comment) {
+    parts.push('-m', 'comment', '--comment', `"${escapeDoubleQuoted(rule.comment)}"`);
+  }
+
+  const action = rule.action.toLowerCase();
+  if (action === 'dst-nat') {
+    if (!rule.toAddresses) {
+      return blockedCliLine('iptables', rule, ['toAddresses (required for dst-nat)'], warnings);
+    }
+    parts.push(
+      `-j DNAT --to-destination ${rule.toAddresses}${rule.toPorts ? `:${rule.toPorts}` : ''}`
+    );
+  } else if (action === 'src-nat') {
+    if (!rule.toAddresses) {
+      return blockedCliLine('iptables', rule, ['toAddresses (required for src-nat)'], warnings);
+    }
+    parts.push(
+      `-j SNAT --to-source ${rule.toAddresses}${rule.toPorts ? `:${rule.toPorts}` : ''}`
+    );
+  } else if (action === 'masquerade') {
+    parts.push('-j MASQUERADE');
+  } else if (action === 'redirect') {
+    parts.push('-j REDIRECT');
+    if (rule.toPorts) parts.push('--to-ports', rule.toPorts);
+  } else if (action === 'jump') {
+    if (!rule.jumpTarget) {
+      return blockedCliLine('iptables', rule, ['jumpTarget (required for jump)'], warnings);
+    }
+    parts.push('-j', rule.jumpTarget);
+  } else if (
+    action === 'accept' ||
+    action === 'drop' ||
+    action === 'reject' ||
+    action === 'log' ||
+    action === 'return'
+  ) {
+    parts.push(`-j ${action.toUpperCase()}`);
+  } else {
+    return blockedCliLine('iptables', rule, [`action=${rule.action}`], warnings);
+  }
+
   return parts.join(' ');
 }
 
-function formatNftablesAdd(rule: FirewallRule, pos: number): string {
+function formatNftSet(raw: string): string {
+  const trimmed = raw.trim();
+  const neg = trimmed.startsWith('!');
+  const clean = neg ? trimmed.slice(1).trim() : trimmed;
+  const formatted = clean.includes(',')
+    ? `{ ${clean.split(',').map((s) => s.trim()).filter(Boolean).join(', ')} }`
+    : clean;
+  return neg ? `!= ${formatted}` : formatted;
+}
+
+const NFTABLES_SUPPORTED = new Set([
+  'srcAddress',
+  'dstAddress',
+  'protocol',
+  'srcPort',
+  'dstPort',
+  'inInterface',
+  'outInterface',
+  'connectionState',
+  'toAddresses',
+  'toPorts',
+  'jumpTarget',
+]);
+
+function formatNftablesAdd(rule: FirewallRule, pos: number, warnings: string[]): string {
+  const missing = collectUnsupportedCliFields(rule, NFTABLES_SUPPORTED);
+  if (missing.length > 0) {
+    return blockedCliLine('nftables', rule, missing, warnings);
+  }
+
+  const family = rule.nftFamily ?? (rule.table === 'nat' ? 'ip' : 'inet');
+  const tableName =
+    rule.nftTableName ??
+    (rule.table === 'nat' ? 'nat' : rule.table === 'raw' ? 'raw' : 'filter');
+  const chainName =
+    rule.nftChainName ??
+    (rule.chain === 'dstnat'
+      ? 'prerouting'
+      : rule.chain === 'srcnat'
+      ? 'postrouting'
+      : rule.chain);
+
   const verb = pos === 0 ? 'insert rule' : 'add rule';
-  const parts = [`sudo nft ${verb} inet filter ${rule.chain}`];
-  if (rule.protocol && rule.dstPort) parts.push(`${rule.protocol} dport ${rule.dstPort}`);
-  if (rule.srcAddress) parts.push(`ip saddr ${rule.srcAddress}`);
-  parts.push(rule.action);
+  const parts = [`sudo nft ${verb} ${family} ${tableName} ${chainName}`];
+
+  if (rule.inInterface) {
+    const val = rule.inInterface.trim();
+    const neg = val.startsWith('!');
+    const clean = neg ? val.slice(1).trim() : val;
+    parts.push(neg ? `iifname != "${clean}"` : `iifname "${clean}"`);
+  }
+  if (rule.outInterface) {
+    const val = rule.outInterface.trim();
+    const neg = val.startsWith('!');
+    const clean = neg ? val.slice(1).trim() : val;
+    parts.push(neg ? `oifname != "${clean}"` : `oifname "${clean}"`);
+  }
+  if (rule.connectionState) {
+    parts.push(`ct state ${formatNftSet(rule.connectionState)}`);
+  }
+  if (rule.srcAddress) {
+    parts.push(`ip saddr ${formatNftSet(rule.srcAddress)}`);
+  }
+  if (rule.dstAddress) {
+    parts.push(`ip daddr ${formatNftSet(rule.dstAddress)}`);
+  }
+
+  if (rule.srcPort || rule.dstPort) {
+    if (!rule.protocol) {
+      return blockedCliLine('nftables', rule, ['protocol (required for ports)'], warnings);
+    }
+    const proto = rule.protocol.toLowerCase();
+    if (rule.srcPort) parts.push(`${proto} sport ${formatNftSet(rule.srcPort)}`);
+    if (rule.dstPort) parts.push(`${proto} dport ${formatNftSet(rule.dstPort)}`);
+  } else if (rule.protocol) {
+    const proto = rule.protocol.toLowerCase();
+    if (proto === 'icmp') parts.push('ip protocol icmp');
+    else parts.push(`meta l4proto ${formatNftSet(proto)}`);
+  }
+
+  const action = rule.action.toLowerCase();
+  if (action === 'dst-nat') {
+    if (!rule.toAddresses) {
+      return blockedCliLine('nftables', rule, ['toAddresses (required for dst-nat)'], warnings);
+    }
+    parts.push(`dnat to ${rule.toAddresses}${rule.toPorts ? `:${rule.toPorts}` : ''}`);
+  } else if (action === 'src-nat') {
+    if (!rule.toAddresses) {
+      return blockedCliLine('nftables', rule, ['toAddresses (required for src-nat)'], warnings);
+    }
+    parts.push(`snat to ${rule.toAddresses}`);
+  } else if (action === 'masquerade') {
+    parts.push('masquerade');
+  } else if (action === 'jump') {
+    if (!rule.jumpTarget) {
+      return blockedCliLine('nftables', rule, ['jumpTarget (required for jump)'], warnings);
+    }
+    parts.push(`jump ${rule.jumpTarget}`);
+  } else if (
+    action === 'accept' ||
+    action === 'drop' ||
+    action === 'reject' ||
+    action === 'log' ||
+    action === 'return'
+  ) {
+    parts.push(action);
+  } else {
+    return blockedCliLine('nftables', rule, [`action=${rule.action}`], warnings);
+  }
+
+  if (rule.comment) {
+    parts.push(`comment "${escapeDoubleQuoted(rule.comment)}"`);
+  }
+
   return parts.join(' ');
 }
 
-function formatUfwAdd(rule: FirewallRule, pos: number): string {
-  const action = rule.action === 'accept' ? 'allow' : rule.action === 'reject' ? 'reject' : 'deny';
-  const target = rule.dstPort ? `${rule.dstPort}/${rule.protocol ?? 'tcp'}` : 'any';
-  return pos === 0
-    ? `sudo ufw insert 1 ${action} in ${target}`
-    : `sudo ufw ${action} in ${target}`;
+const UFW_SUPPORTED = new Set([
+  'srcAddress',
+  'dstAddress',
+  'protocol',
+  'dstPort',
+  'inInterface',
+]);
+
+function formatUfwAdd(rule: FirewallRule, pos: number, warnings: string[]): string {
+  if (rule.table !== 'filter') {
+    return blockedCliLine('ufw', rule, [`table=${rule.table}`], warnings);
+  }
+  const chain = rule.chain.toLowerCase();
+  if (chain !== 'input' && chain !== 'forward') {
+    return blockedCliLine('ufw', rule, [`chain=${rule.chain}`], warnings);
+  }
+  const missing = collectUnsupportedCliFields(rule, UFW_SUPPORTED);
+  if (missing.length > 0) {
+    return blockedCliLine('ufw', rule, missing, warnings);
+  }
+
+  const negated = [
+    rule.srcAddress && ['srcAddress (negation)', rule.srcAddress],
+    rule.dstAddress && ['dstAddress (negation)', rule.dstAddress],
+    rule.dstPort && ['dstPort (negation)', rule.dstPort],
+    rule.inInterface && ['inInterface (negation)', rule.inInterface],
+  ].filter((entry): entry is [string, string] => Boolean(entry && entry[1].trim().startsWith('!')));
+  if (negated.length > 0) {
+    return blockedCliLine('ufw', rule, negated.map(([k]) => k), warnings);
+  }
+  if (rule.srcAddress && rule.srcAddress.includes(',')) {
+    return blockedCliLine('ufw', rule, ['srcAddress (list)'], warnings);
+  }
+  if (rule.dstAddress && rule.dstAddress.includes(',')) {
+    return blockedCliLine('ufw', rule, ['dstAddress (list)'], warnings);
+  }
+
+  const actRaw = rule.action.toLowerCase();
+  const action =
+    actRaw === 'accept' ? 'allow' : actRaw === 'reject' ? 'reject' : actRaw === 'drop' ? 'deny' : '';
+  if (!action) {
+    return blockedCliLine('ufw', rule, [`action=${rule.action}`], warnings);
+  }
+
+  const parts: string[] = [pos === 0 ? 'sudo ufw insert 1' : 'sudo ufw'];
+  if (chain === 'forward') parts.push('route');
+  parts.push(action);
+  if (rule.inInterface) {
+    parts.push('in', 'on', rule.inInterface);
+  } else if (chain === 'input') {
+    parts.push('in');
+  }
+
+  if (rule.srcAddress || rule.dstAddress) {
+    parts.push('from', rule.srcAddress ?? 'any', 'to', rule.dstAddress ?? 'any');
+    if (rule.dstPort) {
+      parts.push('port', rule.dstPort.replace(/-/g, ':'));
+    }
+    if (rule.protocol) {
+      parts.push('proto', rule.protocol.toLowerCase());
+    }
+  } else if (rule.dstPort) {
+    parts.push(`${rule.dstPort.replace(/-/g, ':')}/${rule.protocol?.toLowerCase() ?? 'tcp'}`);
+  } else if (rule.protocol) {
+    parts.push('proto', rule.protocol.toLowerCase());
+  } else {
+    parts.push('any');
+  }
+
+  if (rule.comment) {
+    const escaped = rule.comment.replace(/'/g, "'\\''");
+    parts.push(`comment '${escaped}'`);
+  }
+
+  return parts.join(' ');
 }
 
 export function generateSafePatch(
   baseline: ParsedConfig,
   modified: ParsedConfig,
   locale: Locale = 'ru'
-): { commands: string; hasChanges: boolean; safetyTip: string } {
+): { commands: string; hasChanges: boolean; safetyTip: string; warnings: string[] } {
   const en = locale === 'en';
   const fmt = baseline.format;
   const lines: string[] = [];
+  const warnings: string[] = [];
 
   for (const table of ['raw', 'nat', 'filter'] as FirewallTable[]) {
     const baseList = baseline.rules[table];
@@ -131,9 +498,9 @@ export function generateSafePatch(
     modList.forEach((rule, idx) => {
       if (!baseById.has(rule.id)) {
         if (fmt === 'mikrotik') lines.push(formatMikrotikAdd(rule, idx));
-        else if (fmt === 'iptables') lines.push(formatIptablesAdd(rule, idx));
-        else if (fmt === 'nftables') lines.push(formatNftablesAdd(rule, idx));
-        else lines.push(formatUfwAdd(rule, idx));
+        else if (fmt === 'iptables') lines.push(formatIptablesAdd(rule, idx, warnings));
+        else if (fmt === 'nftables') lines.push(formatNftablesAdd(rule, idx, warnings));
+        else lines.push(formatUfwAdd(rule, idx, warnings));
       }
     });
 
@@ -213,7 +580,7 @@ export function generateSafePatch(
       : 'Проверь `sudo ufw status numbered` до и после изменений, не закрывая текущую SSH-сессию.';
 
   if (lines.length === 0) {
-    return { commands: '', hasChanges: false, safetyTip };
+    return { commands: '', hasChanges: false, safetyTip, warnings };
   }
 
   const header = `# ${safetyTip}\n`;
@@ -221,5 +588,6 @@ export function generateSafePatch(
     commands: header + lines.join('\n'),
     hasChanges: true,
     safetyTip,
+    warnings,
   };
 }
