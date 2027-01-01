@@ -37,6 +37,10 @@ export const TRANSLATIONS = {
     warnShort: 'пред.',
     demosLabel: 'Демо:',
     helpButton: 'Инструкция',
+    githubButtonTitle: 'Открыть RouteLens на GitHub и поставить звезду',
+    footerNote: '100% локально в браузере · MIT Open Source',
+    footerStar: 'Поставить ⭐ на GitHub',
+    footerFeedback: 'Сообщить о баге / Предложить фичу',
     onboardingText:
       '1) Выбери демо-конфиг сверху → 2) Нажми любой пресет пакета слева → 3) Смотри пошаговый разбор справа.',
     onboardingTitle: 'Впервые здесь?',
@@ -142,6 +146,10 @@ export const TRANSLATIONS = {
     warnShort: 'warn.',
     demosLabel: 'Demos:',
     helpButton: 'Guide',
+    githubButtonTitle: 'View RouteLens on GitHub & leave a star',
+    footerNote: '100% client-side in your browser · MIT Open Source',
+    footerStar: 'Star on GitHub',
+    footerFeedback: 'Report bug / Request feature',
     onboardingText:
       '1) Pick a demo config above → 2) Click any packet preset on the left → 3) Inspect the step-by-step trace on the right.',
     onboardingTitle: 'New here?',

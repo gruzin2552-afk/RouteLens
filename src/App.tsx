@@ -215,6 +215,32 @@ export function App() {
           <HelpGuidePanel locale={locale} onRunScenario={handleRunScenario} />
         )}
       </main>
+
+      <footer className="border-t border-slate-800/80 bg-slate-950/80">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <div>
+            <span className="font-semibold text-slate-400">RouteLens</span> · {t.footerNote}
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <a
+              href="https://github.com/gruzin2552-afk/RouteLens"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-amber-300 transition"
+            >
+              {t.footerStar}
+            </a>
+            <a
+              href="https://github.com/gruzin2552-afk/RouteLens/issues/new"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-cyan-300 transition"
+            >
+              {t.footerFeedback}
+            </a>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

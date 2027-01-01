@@ -1,4 +1,4 @@
-import { ShieldCheck, Lock, HelpCircle, Globe } from 'lucide-react';
+import { ShieldCheck, Lock, HelpCircle, Globe, Star } from 'lucide-react';
 import { DEMO_CONFIGS, type DemoConfig } from '../engine/demos';
 import { FORMAT_LABELS } from '../engine/parseAny';
 import type { FirewallFormat } from '../engine/types';
@@ -107,6 +107,16 @@ export function Header({
             <HelpCircle className="w-3.5 h-3.5" />
             {t.helpButton}
           </button>
+          <a
+            href="https://github.com/gruzin2552-afk/RouteLens"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800 hover:border-amber-500/50 transition"
+            title={t.githubButtonTitle}
+          >
+            <Star className="w-3.5 h-3.5 text-amber-400" />
+            GitHub
+          </a>
         </div>
       </div>
     </header>
