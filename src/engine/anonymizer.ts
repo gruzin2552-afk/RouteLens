@@ -28,6 +28,49 @@ function isProtectedIp(a: number, b: number, c: number, d: number): boolean {
   return false;
 }
 
+function parseIpv6(raw: string): number[] | null {
+  if (!raw.includes(':')) return null;
+  // Не трогаем MAC-адреса (ровно 6 групп по 2 hex-цифры без "::")
+  if (/^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$/i.test(raw)) return null;
+  const halves = raw.split('::');
+  if (halves.length > 2) return null;
+
+  const parseGroups = (part: string): number[] | null => {
+    if (!part) return [];
+    const tokens = part.split(':');
+    const out: number[] = [];
+    for (const tok of tokens) {
+      if (!/^[0-9a-f]{1,4}$/i.test(tok)) return null;
+      out.push(parseInt(tok, 16));
+    }
+    return out;
+  };
+
+  const left = parseGroups(halves[0]);
+  if (!left) return null;
+  if (halves.length === 1) {
+    return left.length === 8 ? left : null;
+  }
+  const right = parseGroups(halves[1]);
+  if (!right) return null;
+  if (left.length + right.length >= 8) return null;
+  const missing = 8 - left.length - right.length;
+  return [...left, ...new Array<number>(missing).fill(0), ...right];
+}
+
+function isProtectedIpv6(g: number[]): boolean {
+  if (g.every((v) => v === 0)) return true; // ::
+  if (g.slice(0, 7).every((v) => v === 0) && g[7] === 1) return true; // ::1
+  if ((g[0] & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+  if ((g[0] & 0xff00) === 0xff00) return true; // ff00::/8 multicast
+  if (g[0] === 0x2001 && g[1] === 0x0db8) return true; // RFC 3849 documentation
+  return false;
+}
+
+function isPrivateIpv6(g: number[]): boolean {
+  return (g[0] & 0xfe00) === 0xfc00; // fc00::/7 ULA
+}
+
 export function anonymizeConfig(
   text: string,
   options?: { maskPrivate?: boolean }
@@ -36,8 +79,10 @@ export function anonymizeConfig(
   const map = new Map<string, string>();
   let publicCounter = 11;
   let privateCounter = 10;
+  let publicV6Counter = 1;
+  let privateV6Counter = 1;
 
-  const replaced = text.replace(
+  const replacedV4 = text.replace(
     /\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b/g,
     (match, s1, s2, s3, s4) => {
       const a = Number(s1);
@@ -64,6 +109,32 @@ export function anonymizeConfig(
         const oct4 = ((publicCounter - 1) % 240) + 1;
         masked = `${net}.${oct4}`;
         publicCounter++;
+      }
+      map.set(match, masked);
+      return masked;
+    }
+  );
+
+  const replaced = replacedV4.replace(
+    /(?<![0-9a-f:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![0-9a-f:])/gi,
+    (match) => {
+      const groups = parseIpv6(match);
+      if (!groups) return match;
+      if (isProtectedIpv6(groups)) return match;
+
+      const priv = isPrivateIpv6(groups);
+      if (priv && !maskPrivate) return match;
+
+      const existing = map.get(match);
+      if (existing) return existing;
+
+      let masked: string;
+      if (priv) {
+        masked = `fd00:db8:1::${privateV6Counter.toString(16)}`;
+        privateV6Counter++;
+      } else {
+        masked = `2001:db8:1::${publicV6Counter.toString(16)}`;
+        publicV6Counter++;
       }
       map.set(match, masked);
       return masked;

@@ -142,6 +142,8 @@ export function parseIptablesConfig(text: string): ParsedConfig {
     const tokens = tokenizeArgs(ruleLine);
     let chain = '';
     const rule: Partial<FirewallRule> = {};
+    const unsupported: Record<string, string> = {};
+    const SUPPORTED_MODULES = new Set(['conntrack', 'state', 'multiport', 'comment', 'tcp', 'udp', 'icmp']);
     let negateNext = false;
 
     for (let i = 0; i < tokens.length; i++) {
@@ -158,6 +160,10 @@ export function parseIptablesConfig(text: string): ParsedConfig {
         if (t === 'raw' || t === 'nat' || t === 'filter') table = t;
       } else if ((tok === '-A' || tok === '-I') && tokens[i + 1]) {
         chain = tokens[++i];
+        // -I CHAIN <num>
+        if (tok === '-I' && tokens[i + 1] && /^\d+$/.test(tokens[i + 1])) {
+          i++;
+        }
       } else if (tok === '-i' && tokens[i + 1]) {
         const val = tokens[++i];
         rule.inInterface = `${pref}${val}`;
@@ -167,7 +173,7 @@ export function parseIptablesConfig(text: string): ParsedConfig {
         rule.outInterface = `${pref}${val}`;
         addUnique(config.interfaces, val);
       } else if (tok === '-p' && tokens[i + 1]) {
-        rule.protocol = tokens[++i].toLowerCase();
+        rule.protocol = `${pref}${tokens[++i].toLowerCase()}`;
       } else if (tok === '-s' && tokens[i + 1]) {
         rule.srcAddress = `${pref}${tokens[++i]}`;
       } else if (tok === '-d' && tokens[i + 1]) {
@@ -177,7 +183,7 @@ export function parseIptablesConfig(text: string): ParsedConfig {
       } else if ((tok === '--sport' || tok === '--sports') && tokens[i + 1]) {
         rule.srcPort = `${pref}${tokens[++i].replace(/:/g, '-')}`;
       } else if ((tok === '--ctstate' || tok === '--state') && tokens[i + 1]) {
-        rule.connectionState = tokens[++i].toLowerCase();
+        rule.connectionState = `${pref}${tokens[++i].toLowerCase()}`;
       } else if (tok === '--comment' && tokens[i + 1]) {
         rule.comment = tokens[++i];
       } else if (tok === '--to-destination' && tokens[i + 1]) {
@@ -187,10 +193,25 @@ export function parseIptablesConfig(text: string): ParsedConfig {
         if (parts[1]) rule.toPorts = parts[1];
       } else if (tok === '--to-source' && tokens[i + 1]) {
         rule.toAddresses = tokens[++i].split(':')[0];
+      } else if (tok === '--to-ports' && tokens[i + 1]) {
+        rule.toPorts = tokens[++i];
+      } else if (tok === '--reject-with' && tokens[i + 1]) {
+        i++; // безопасные метаданные действия REJECT
+      } else if (tok === '-m' && tokens[i + 1]) {
+        const mod = tokens[++i].toLowerCase();
+        if (!SUPPORTED_MODULES.has(mod)) {
+          unsupported[`-m:${mod}`] = 'yes';
+        }
       } else if (tok === '-j' && tokens[i + 1]) {
         const mapped = mapAction(tokens[++i]);
         rule.action = mapped.action;
         if (mapped.jumpTarget) rule.jumpTarget = mapped.jumpTarget;
+      } else if (tok.startsWith('-')) {
+        if (tokens[i + 1] && !tokens[i + 1].startsWith('-') && tokens[i + 1] !== '!') {
+          unsupported[tok] = tokens[++i];
+        } else {
+          unsupported[tok] = 'yes';
+        }
       }
     }
 
@@ -216,6 +237,7 @@ export function parseIptablesConfig(text: string): ParsedConfig {
       toAddresses: rule.toAddresses,
       toPorts: rule.toPorts,
       jumpTarget: rule.jumpTarget,
+      unsupportedMatchers: Object.keys(unsupported).length > 0 ? unsupported : undefined,
     });
   }
 

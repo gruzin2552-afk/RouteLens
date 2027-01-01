@@ -179,6 +179,10 @@ export function auditConfig(config: ParsedConfig, locale: Locale = 'ru'): AuditF
         !r.dstAddress &&
         !r.srcAddressList &&
         !r.dstAddressList &&
+        !r.inInterface &&
+        !r.outInterface &&
+        !r.inInterfaceList &&
+        !r.outInterfaceList &&
         !r.connectionState &&
         !r.connectionNatState &&
         !r.ipsecPolicy &&
@@ -186,9 +190,8 @@ export function auditConfig(config: ParsedConfig, locale: Locale = 'ru'): AuditF
         !r.unsupportedMatchers
     );
     if (!hasCatchAllDrop) {
-      let forwardProbe: TestPacket | undefined;
       if (chain === 'forward') {
-        forwardProbe = {
+        const forwardProbe: TestPacket = {
           srcIp: '203.0.113.55',
           dstIp: '192.168.88.10',
           protocol: 'tcp',
@@ -202,21 +205,66 @@ export function auditConfig(config: ParsedConfig, locale: Locale = 'ru'): AuditF
         if (fwdRes.verdict !== 'ACCEPT') {
           continue;
         }
+        findings.push({
+          id: `no-drop-${chain}`,
+          severity: 'warning',
+          title: en
+            ? `Missing catch-all drop in filter/${chain}`
+            : `Нет закрывающего drop в filter/${chain}`,
+          description: en
+            ? `Default policy is ACCEPT. Anything not explicitly blocked in ${chain} will be allowed.`
+            : `В RouterOS политика по умолчанию — ACCEPT. Всё, что явно не запрещено в цепочке ${chain}, будет пропущено.`,
+          recommendation: en
+            ? `Add a drop rule at the end of ${chain} (e.g. drop !LAN in input, or non-DSTNAT new traffic from WAN in forward).`
+            : `Добавь в конец цепочки ${chain} правило drop (например, для !LAN в input или invalid/не-dstnat из WAN в forward).`,
+          probePacket: forwardProbe,
+        });
+      } else {
+        const wanProbe: TestPacket = {
+          srcIp: '203.0.113.55',
+          dstIp: wan.ip,
+          protocol: 'tcp',
+          srcPort: 54322,
+          dstPort: 65000,
+          inInterface: wan.iface,
+          connectionState: 'new',
+          forceRouteType: 'input',
+        };
+        const otherIfaceProbe: TestPacket = {
+          srcIp: '198.51.100.77',
+          dstIp: wan.ip,
+          protocol: 'tcp',
+          srcPort: 54323,
+          dstPort: 65000,
+          inInterface: 'other-untrusted-iface',
+          connectionState: 'new',
+          forceRouteType: 'input',
+        };
+        const wanRes = simulatePacket(config, wanProbe, locale);
+        const otherRes = simulatePacket(config, otherIfaceProbe, locale);
+        if (wanRes.verdict !== 'ACCEPT' && otherRes.verdict !== 'ACCEPT') {
+          continue;
+        }
+        const onlyWanBlocked = wanRes.verdict !== 'ACCEPT' && otherRes.verdict === 'ACCEPT';
+        findings.push({
+          id: `no-drop-${chain}`,
+          severity: 'warning',
+          title: en
+            ? `Missing catch-all drop in filter/${chain}`
+            : `Нет закрывающего drop в filter/${chain}`,
+          description: onlyWanBlocked
+            ? en
+              ? `Default policy is ACCEPT. Only WAN (${wan.iface}) is blocked in ${chain}; traffic from other interfaces (VPN, VLAN, guest networks) is allowed.`
+              : `Политика по умолчанию — ACCEPT. В ${chain} заблокирован только WAN (${wan.iface}); трафик с остальных интерфейсов (VPN, VLAN, гостевые сети) остаётся открытым.`
+            : en
+            ? `Default policy is ACCEPT. Anything not explicitly blocked in ${chain} will be allowed.`
+            : `В RouterOS политика по умолчанию — ACCEPT. Всё, что явно не запрещено в цепочке ${chain}, будет пропущено.`,
+          recommendation: en
+            ? `Add a drop rule at the end of ${chain} (e.g. drop !LAN in input, or non-DSTNAT new traffic from WAN in forward).`
+            : `Добавь в конец цепочки ${chain} правило drop (например, для !LAN в input или invalid/не-dstnat из WAN в forward).`,
+          probePacket: onlyWanBlocked ? otherIfaceProbe : wanProbe,
+        });
       }
-      findings.push({
-        id: `no-drop-${chain}`,
-        severity: 'warning',
-        title: en
-          ? `Missing catch-all drop in filter/${chain}`
-          : `Нет закрывающего drop в filter/${chain}`,
-        description: en
-          ? `Default policy is ACCEPT. Anything not explicitly blocked in ${chain} will be allowed.`
-          : `В RouterOS политика по умолчанию — ACCEPT. Всё, что явно не запрещено в цепочке ${chain}, будет пропущено.`,
-        recommendation: en
-          ? `Add a drop rule at the end of ${chain} (e.g. drop !LAN in input, or non-DSTNAT new traffic from WAN in forward).`
-          : `Добавь в конец цепочки ${chain} правило drop (например, для !LAN в input или invalid/не-dstnat из WAN в forward).`,
-        probePacket: forwardProbe,
-      });
     }
   }
 
