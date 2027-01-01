@@ -42,8 +42,8 @@ const EXPORT_COMMANDS = [
     label: 'Только фаервол MikroTik',
     labelEn: 'MikroTik firewall only',
     command: '/ip firewall export',
-    note: 'Подходит для быстрой проверки, но лучше добавить /interface list и /ip address, чтобы симулятор точно различал input и forward.',
-    noteEn: 'Quick export, though including /interface list and /ip address improves input vs forward accuracy.',
+    note: 'Подходит для быстрой проверки, но лучше добавить /interface list, /ip address и /ip service, чтобы симулятор точнее различал input/forward и учитывал отключённые сервисы и порты.',
+    noteEn: 'Quick export, though including /interface list, /ip address, and /ip service improves input/forward accuracy and accounts for disabled services and custom ports.',
   },
   {
     id: 'iptables',
@@ -263,8 +263,8 @@ export function HelpGuidePanel({ locale, onRunScenario }: HelpGuidePanelProps) {
           <div>
             <strong>{en ? 'Key rule:' : 'Главное правило:'}</strong>{' '}
             {en
-              ? 'Rules are read top-down until the first match. If nothing matches, the default chain policy applies (ACCEPT in MikroTik, or DROP/ACCEPT in iptables/nftables/UFW).'
-              : 'Правила читаются сверху вниз до первого совпадения. Если ни одно правило не подошло — применяется политика по умолчанию (ACCEPT в MikroTik, либо DROP/ACCEPT в iptables/nftables/UFW).'}
+              ? 'Rules are read top-down until the first match. If nothing matches, the default chain policy applies (ACCEPT in MikroTik, or DROP/ACCEPT in iptables/nftables/UFW). If a rule contains an unsupported matcher, it is flagged as UNSUPPORTED and may yield an UNKNOWN verdict instead of matching blindly.'
+              : 'Правила читаются сверху вниз до первого совпадения. Если ни одно правило не подошло — применяется политика по умолчанию (ACCEPT в MikroTik, либо DROP/ACCEPT в iptables/nftables/UFW). Если в правиле есть неподдерживаемый матчер, оно помечается как UNSUPPORTED и может дать вердикт UNKNOWN вместо слепого совпадения.'}
           </div>
         </div>
 
