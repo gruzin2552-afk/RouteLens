@@ -8,6 +8,7 @@
 ![Форматы](https://img.shields.io/badge/форматы-MikroTik%20%7C%20iptables%20%7C%20nftables%20%7C%20UFW-06b6d4)
 ![Языки](https://img.shields.io/badge/язык-RU%20%7C%20EN-6366f1)
 ![Без бэкенда](https://img.shields.io/badge/бэкенд-не%20нужен-slate)
+![License: MIT](https://img.shields.io/badge/license-MIT-3b82f6)
 
 **Онлайн-демо:** **[https://gruzin2552-afk.github.io/RouteLens/](https://gruzin2552-afk.github.io/RouteLens/)** *(работает прямо в браузере — ничего скачивать и устанавливать не нужно)*
 
