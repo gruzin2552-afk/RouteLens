@@ -91,4 +91,59 @@ describe('simulator', () => {
     expect(res.verdict).toBe('ACCEPT');
     expect(res.decidingRule).toBe('IMPLICIT_DEFAULT_ACCEPT');
   });
+
+  it('Defconf с ipsec-policy: новый WAN→LAN:3389 (RDP) НЕ даёт ложный ACCEPT', () => {
+    const defconf = parseRouterOsConfig(DEMO_CONFIGS[0].configText);
+    const rdp = simulatePacket(defconf, {
+      srcIp: '203.0.113.55',
+      dstIp: '192.168.88.10',
+      protocol: 'tcp',
+      srcPort: 55000,
+      dstPort: 3389,
+      inInterface: 'ether1',
+      connectionState: 'new',
+    });
+    expect(rdp.routeType).toBe('forward');
+    expect(rdp.verdict).toBe('DROP');
+
+    const ipsecIn = simulatePacket(defconf, {
+      srcIp: '203.0.113.55',
+      dstIp: '192.168.88.10',
+      protocol: 'tcp',
+      srcPort: 55000,
+      dstPort: 3389,
+      inInterface: 'ether1',
+      connectionState: 'new',
+      ipsec: 'in',
+    });
+    expect(ipsecIn.verdict).toBe('ACCEPT');
+  });
+
+  it('Правило с неподдерживаемым матчером (tcp-flags) помечается UNSUPPORTED и не срабатывает вслепую', () => {
+    const cfg = parseRouterOsConfig(`/interface list
+add name=WAN
+add name=LAN
+/interface list member
+add interface=ether1 list=WAN
+add interface=bridge list=LAN
+/ip address
+add address=198.51.100.10/24 interface=ether1
+add address=192.168.88.1/24 interface=bridge
+/ip firewall filter
+add action=accept chain=forward tcp-flags=syn protocol=tcp
+add action=drop chain=forward in-interface-list=WAN`);
+    const res = simulatePacket(cfg, {
+      srcIp: '203.0.113.55',
+      dstIp: '192.168.88.10',
+      protocol: 'tcp',
+      srcPort: 55000,
+      dstPort: 3389,
+      inInterface: 'ether1',
+      connectionState: 'new',
+    });
+    expect(res.verdict).toBe('DROP');
+    expect(res.unsupportedRulesEncountered).toHaveLength(1);
+    const filterStage = res.stages.find((s) => s.id === 'filter')!;
+    expect(filterStage.steps[0].status).toBe('UNSUPPORTED');
+  });
 });

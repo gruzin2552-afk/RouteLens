@@ -253,6 +253,11 @@ export function ConfigEditor({ locale, value, onChange, parsed, onReset, onClear
             <div className="text-[10px] text-slate-400 pt-1">
               Default: INPUT={parsed.defaultPolicies.input}, FWD={parsed.defaultPolicies.forward}
             </div>
+            {parsed.macWinboxAllowedList && (
+              <div className="text-[10px] text-cyan-400 pt-0.5">
+                MAC-WinBox: {parsed.macWinboxAllowedList}
+              </div>
+            )}
           </div>
         </div>
       </div>

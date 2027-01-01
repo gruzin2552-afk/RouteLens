@@ -88,6 +88,14 @@ export function PacketFlowView({ locale, result }: PacketFlowViewProps) {
         </div>
       )}
 
+      {/* Предупреждение о неподдерживаемых матчерах */}
+      {result.unsupportedRulesEncountered && result.unsupportedRulesEncountered.length > 0 && (
+        <div className="bg-amber-500/10 border border-amber-500/40 rounded-lg px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-200">
+          <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <span>{t.unsupportedWarn(result.unsupportedRulesEncountered.length)}</span>
+        </div>
+      )}
+
       {/* Горизонтальная схема этапов */}
       <div className="flex flex-wrap items-center gap-2">
         {result.stages.map((stage, i) => {
@@ -129,7 +137,12 @@ export function PacketFlowView({ locale, result }: PacketFlowViewProps) {
       <div className="flex flex-col gap-3">
         {result.stages.map((stage) => {
           const visibleSteps = onlyMatched
-            ? stage.steps.filter((s) => s.status === 'MATCH' || s.status === 'MATCH_PASSTHROUGH')
+            ? stage.steps.filter(
+                (s) =>
+                  s.status === 'MATCH' ||
+                  s.status === 'MATCH_PASSTHROUGH' ||
+                  s.status === 'UNSUPPORTED'
+              )
             : stage.steps;
 
           return (
@@ -156,6 +169,8 @@ export function PacketFlowView({ locale, result }: PacketFlowViewProps) {
                           : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                         : step.status === 'MATCH_PASSTHROUGH'
                         ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                        : step.status === 'UNSUPPORTED'
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/45'
                         : step.status === 'DISABLED'
                         ? 'bg-slate-700/40 text-slate-500 border-slate-700'
                         : 'bg-slate-800/60 text-slate-400 border-slate-700/60';

@@ -18,6 +18,7 @@ export function getPrimaryWan(config: ParsedConfig): { iface: string; ip: string
 }
 
 function isRuleBroader(earlier: FirewallRule, later: FirewallRule): boolean {
+  if (earlier.unsupportedMatchers) return false;
   if (earlier.chain !== later.chain) return false;
   if (earlier.protocol && earlier.protocol !== later.protocol) return false;
   if (earlier.inInterface && earlier.inInterface !== later.inInterface) return false;
@@ -30,6 +31,8 @@ function isRuleBroader(earlier: FirewallRule, later: FirewallRule): boolean {
   if (earlier.dstAddressList && earlier.dstAddressList !== later.dstAddressList) return false;
   if (earlier.connectionState && earlier.connectionState !== later.connectionState) return false;
   if (earlier.connectionNatState && earlier.connectionNatState !== later.connectionNatState) return false;
+  if (earlier.ipsecPolicy && earlier.ipsecPolicy !== later.ipsecPolicy) return false;
+  if (earlier.dstAddressType && earlier.dstAddressType !== later.dstAddressType) return false;
   if (!isIpSpecBroaderOrEqual(earlier.srcAddress, later.srcAddress)) return false;
   if (!isIpSpecBroaderOrEqual(earlier.dstAddress, later.dstAddress)) return false;
   return true;
@@ -174,7 +177,10 @@ export function auditConfig(config: ParsedConfig, locale: Locale = 'ru'): AuditF
         !r.srcAddress &&
         !r.dstAddress &&
         !r.srcAddressList &&
-        !r.dstAddressList
+        !r.dstAddressList &&
+        !r.ipsecPolicy &&
+        !r.dstAddressType &&
+        !r.unsupportedMatchers
     );
     if (!hasCatchAllDrop) {
       findings.push({
@@ -213,6 +219,32 @@ export function auditConfig(config: ParsedConfig, locale: Locale = 'ru'): AuditF
         ? 'Check whether you forgot to re-enable these rules after debugging or remove them.'
         : 'Проверь, не забыл ли ты их включить после отладки или удалить.',
       ruleIds: disabledRules.map((r) => r.id),
+    });
+  }
+
+  // 5. Неподдерживаемые матчеры в активных правилах
+  const unsupportedRules = [
+    ...config.rules.raw,
+    ...config.rules.nat,
+    ...config.rules.filter,
+  ].filter((r) => !r.disabled && r.unsupportedMatchers);
+  if (unsupportedRules.length > 0) {
+    findings.push({
+      id: 'unsupported-matchers',
+      severity: 'info',
+      title: en
+        ? `Rules with unsupported matchers: ${unsupportedRules.length}`
+        : `Правила с неподдерживаемыми матчерами: ${unsupportedRules.length}`,
+      description: unsupportedRules
+        .map((r) => {
+          const keys = Object.keys(r.unsupportedMatchers ?? {}).join(', ');
+          return `${r.table}/${r.chain} #${r.index} (${keys})`;
+        })
+        .join('; '),
+      recommendation: en
+        ? 'These rules are flagged as UNSUPPORTED and skipped in simulation instead of matching blindly. Verify them manually.'
+        : 'Эти правила помечаются как UNSUPPORTED и пропускаются при симуляции вместо слепого совпадения. Проверь их вручную.',
+      ruleIds: unsupportedRules.map((r) => r.id),
     });
   }
 

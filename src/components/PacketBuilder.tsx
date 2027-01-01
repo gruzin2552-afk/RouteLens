@@ -149,6 +149,24 @@ export function PacketBuilder({ locale, packet, onChange, interfaces, presets }:
             <option value="invalid">{t.connInvalid}</option>
           </select>
         </label>
+
+        <label className="col-span-2 flex flex-col gap-1">
+          <span className="text-slate-400">{t.ipsecLabel}</span>
+          <select
+            value={packet.ipsec ?? 'none'}
+            onChange={(e) =>
+              onChange({
+                ...packet,
+                ipsec: e.target.value as 'none' | 'in' | 'out',
+              })
+            }
+            className="bg-slate-950 border border-slate-700 rounded-md px-2.5 py-1.5 font-mono text-slate-100 focus:outline-none focus:border-cyan-500"
+          >
+            <option value="none">{t.ipsecNone}</option>
+            <option value="in">{t.ipsecIn}</option>
+            <option value="out">{t.ipsecOut}</option>
+          </select>
+        </label>
       </div>
     </div>
   );

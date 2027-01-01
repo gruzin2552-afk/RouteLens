@@ -212,6 +212,17 @@ export function buildDefaultProbes(config: ParsedConfig, locale: Locale = 'ru'):
   return probes;
 }
 
+function checkMacWinboxFallback(config: ParsedConfig, lanIface: string): 'allowed' | 'none' | 'unknown' {
+  const allowed = config.macWinboxAllowedList?.trim();
+  if (!allowed) return 'unknown';
+  const norm = allowed.toLowerCase();
+  if (norm === 'none') return 'none';
+  if (norm === 'all') return 'allowed';
+  const members = config.interfaceLists[allowed] ?? [];
+  if (members.includes(lanIface)) return 'allowed';
+  return 'none';
+}
+
 export function runPreFlight(
   baseline: ParsedConfig,
   modified: ParsedConfig,
@@ -219,6 +230,7 @@ export function runPreFlight(
 ): PreFlightProbeResult[] {
   const en = locale === 'en';
   const probes = buildDefaultProbes(baseline, locale);
+  const lan = getPrimaryLan(baseline);
 
   return probes.map((probe) => {
     const before = simulatePacket(baseline, probe.probePacket, locale);
@@ -246,6 +258,23 @@ export function runPreFlight(
           : en
           ? `REGRESSION: port was closed (${before.verdict}), now ${after.verdict}!`
           : `РЕГРЕССИЯ: порт был закрыт (${before.verdict}), а стал ${after.verdict}!`;
+
+      if (probe.id === 'lan-winbox' && baseline.format === 'mikrotik') {
+        const macStatus = checkMacWinboxFallback(modified, lan.iface);
+        if (macStatus === 'none') {
+          details += en
+            ? ' FULL LOCKOUT: /tool mac-server mac-winbox is disabled (none) — neither IP nor L2 MAC-WinBox will work.'
+            : ' ПОЛНЫЙ LOCKOUT: /tool mac-server mac-winbox отключён (none) — ни IP, ни L2 MAC-WinBox не пустят внутрь.';
+        } else if (macStatus === 'allowed') {
+          details += en
+            ? ` L2 fallback: /tool mac-server mac-winbox allows "${modified.macWinboxAllowedList}" — MAC-WinBox bypasses the IP firewall on LAN, though remote IP access is lost.`
+            : ` L2-обход: /tool mac-server mac-winbox разрешает "${modified.macWinboxAllowedList}" — локальный MAC-WinBox идёт в обход IP-фаервола, но удалённый IP-доступ потерян.`;
+        } else {
+          details += en
+            ? ' Tip: check /tool mac-server mac-winbox — L2 MAC-WinBox bypasses the IP firewall on LAN.'
+            : ' Совет: проверь /tool mac-server mac-winbox — L2 MAC-WinBox работает в обход IP-фаервола по LAN.';
+        }
+      }
     } else if (!beforeOk && afterOk) {
       status = 'IMPROVEMENT';
       details =

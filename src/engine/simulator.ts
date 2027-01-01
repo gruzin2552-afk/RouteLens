@@ -81,6 +81,40 @@ function matchNatState(isDstNatted: boolean, spec: string): boolean {
   });
 }
 
+function matchIpsecPolicy(pktIpsec: 'none' | 'in' | 'out', spec: string): boolean {
+  const norm = spec.toLowerCase().replace(/\s+/g, '');
+  if (norm === 'in,ipsec') return pktIpsec === 'in';
+  if (norm === 'out,ipsec') return pktIpsec === 'out';
+  if (norm === 'in,none') return pktIpsec !== 'in';
+  if (norm === 'out,none') return pktIpsec !== 'out';
+  return false;
+}
+
+function matchDstAddressType(config: ParsedConfig, dstIp: string, spec: string): boolean {
+  const norm = spec.toLowerCase().trim();
+  const isLocal =
+    config.routerAddresses.some((a) => a.ip === dstIp) ||
+    matchIpSpec(dstIp, '127.0.0.0/8');
+  if (norm === 'local') return isLocal;
+  if (norm === '!local') return !isLocal;
+  return true;
+}
+
+function formatUnsupportedStep(rule: FirewallRule, locale: Locale): RuleEvalStep {
+  const list = Object.entries(rule.unsupportedMatchers ?? {})
+    .map(([k, v]) => `${k}=${v}`)
+    .join(', ');
+  return {
+    rule,
+    status: 'UNSUPPORTED',
+    reasons: [
+      locale === 'en'
+        ? `Unsupported matcher(s): ${list} — skipped to avoid false match (verify manually)`
+        : `Неподдерживаемые матчеры: ${list} — пропущено во избежание ложного срабатывания (проверь вручную)`,
+    ],
+  };
+}
+
 function evaluateRule(
   config: ParsedConfig,
   rule: FirewallRule,
@@ -171,6 +205,23 @@ function evaluateRule(
         : `connection-nat-state=${rule.connectionNatState} (пакет ${isDstNatted ? 'с dst-nat' : 'без dst-nat'})`
     );
   }
+  if (rule.ipsecPolicy) {
+    const pktIpsec = pkt.ipsec ?? 'none';
+    if (!matchIpsecPolicy(pktIpsec, rule.ipsecPolicy)) {
+      reasons.push(
+        en
+          ? `ipsec-policy=${rule.ipsecPolicy} (packet ipsec=${pktIpsec})`
+          : `ipsec-policy=${rule.ipsecPolicy} (у пакета ipsec=${pktIpsec})`
+      );
+    }
+  }
+  if (rule.dstAddressType && !matchDstAddressType(config, pkt.dstIp, rule.dstAddressType)) {
+    reasons.push(
+      en
+        ? `dst-address-type=${rule.dstAddressType} does not match ${pkt.dstIp}`
+        : `dst-address-type=${rule.dstAddressType} не совпал с ${pkt.dstIp}`
+    );
+  }
 
   return {
     matched: reasons.length === 0,
@@ -203,6 +254,7 @@ export function simulatePacket(
   const pkt: TestPacket = { ...originalPacket };
   const stages: StageTrace[] = [];
   const natApplied: { dstNat?: string; srcNat?: string } = {};
+  const unsupportedRulesEncountered: FirewallRule[] = [];
   let isDstNatted = false;
 
   // 1. RAW (prerouting)
@@ -215,6 +267,11 @@ export function simulatePacket(
         status: 'DISABLED',
         reasons: [en ? 'Rule disabled (disabled=yes)' : 'Правило отключено (disabled=yes)'],
       });
+      continue;
+    }
+    if (rule.unsupportedMatchers) {
+      rawSteps.push(formatUnsupportedStep(rule, locale));
+      unsupportedRulesEncountered.push(rule);
       continue;
     }
     const ev = evaluateRule(config, rule, pkt, undefined, false, locale);
@@ -269,6 +326,8 @@ export function simulatePacket(
       finalPacket: { ...pkt },
       natApplied,
       stages,
+      unsupportedRulesEncountered:
+        unsupportedRulesEncountered.length > 0 ? unsupportedRulesEncountered : undefined,
     };
   }
 
@@ -282,6 +341,11 @@ export function simulatePacket(
         status: 'DISABLED',
         reasons: [en ? 'Rule disabled (disabled=yes)' : 'Правило отключено (disabled=yes)'],
       });
+      continue;
+    }
+    if (rule.unsupportedMatchers) {
+      dstNatSteps.push(formatUnsupportedStep(rule, locale));
+      unsupportedRulesEncountered.push(rule);
       continue;
     }
     const ev = evaluateRule(config, rule, pkt, undefined, isDstNatted, locale);
@@ -365,6 +429,11 @@ export function simulatePacket(
           status: 'DISABLED',
           reasons: [en ? 'Rule disabled (disabled=yes)' : 'Правило отключено (disabled=yes)'],
         });
+        continue;
+      }
+      if (rule.unsupportedMatchers) {
+        filterSteps.push(formatUnsupportedStep(rule, locale));
+        unsupportedRulesEncountered.push(rule);
         continue;
       }
       const ev = evaluateRule(config, rule, pkt, outInterface, isDstNatted, locale);
@@ -477,6 +546,11 @@ export function simulatePacket(
         });
         continue;
       }
+      if (rule.unsupportedMatchers) {
+        srcNatSteps.push(formatUnsupportedStep(rule, locale));
+        unsupportedRulesEncountered.push(rule);
+        continue;
+      }
       const ev = evaluateRule(config, rule, pkt, outInterface, isDstNatted, locale);
       if (!ev.matched) {
         srcNatSteps.push({ rule, status: 'SKIP', reasons: ev.reasons });
@@ -519,5 +593,7 @@ export function simulatePacket(
     finalPacket: { ...pkt, outInterface },
     natApplied,
     stages,
+    unsupportedRulesEncountered:
+      unsupportedRulesEncountered.length > 0 ? unsupportedRulesEncountered : undefined,
   };
 }

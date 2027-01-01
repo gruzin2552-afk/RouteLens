@@ -24,9 +24,12 @@ export interface FirewallRule {
   outInterfaceList?: string;
   connectionState?: string;
   connectionNatState?: string;
+  ipsecPolicy?: string;
+  dstAddressType?: string;
   toAddresses?: string;
   toPorts?: string;
   jumpTarget?: string;
+  unsupportedMatchers?: Record<string, string>;
 }
 
 export interface RouterAddress {
@@ -53,6 +56,7 @@ export interface ParsedConfig {
   interfaceLists: Record<string, string[]>;
   routerAddresses: RouterAddress[];
   addressLists: Record<string, AddressListEntry[]>;
+  macWinboxAllowedList?: string;
   rules: {
     raw: FirewallRule[];
     nat: FirewallRule[];
@@ -69,11 +73,12 @@ export interface TestPacket {
   dstPort: number;
   inInterface: string;
   connectionState: 'new' | 'established' | 'related' | 'invalid';
+  ipsec?: 'none' | 'in' | 'out';
 }
 
 export interface RuleEvalStep {
   rule: FirewallRule;
-  status: 'MATCH' | 'MATCH_PASSTHROUGH' | 'SKIP' | 'DISABLED';
+  status: 'MATCH' | 'MATCH_PASSTHROUGH' | 'SKIP' | 'DISABLED' | 'UNSUPPORTED';
   reasons: string[];
   effect?: string;
 }
@@ -97,6 +102,7 @@ export interface SimulationResult {
     srcNat?: string;
   };
   stages: StageTrace[];
+  unsupportedRulesEncountered?: FirewallRule[];
 }
 
 export interface AuditFinding {

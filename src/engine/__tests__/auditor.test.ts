@@ -46,5 +46,42 @@ describe('auditor & preflight', () => {
     expect(winboxLan.status).toBe('REGRESSION');
     expect(winboxLan.beforeVerdict).toBe('ACCEPT');
     expect(winboxLan.afterVerdict).toBe('DROP');
+    expect(winboxLan.details).toContain('MAC-WinBox');
+  });
+
+  it('Pre-Flight различает полный lockout (mac-winbox=none) и не считает unsupported-правило shadow-перекрытием', () => {
+    const baseline = parseRouterOsConfig(DEMO_CONFIGS[0].configText);
+    const modified = parseRouterOsConfig(
+      DEMO_CONFIGS[0].configText.replace('allowed-interface-list=LAN', 'allowed-interface-list=none')
+    );
+    modified.rules.filter.unshift({
+      id: 'test-drop-all-none',
+      table: 'filter',
+      index: 0,
+      chain: 'input',
+      action: 'drop',
+      disabled: false,
+      rawLine: 'add chain=input action=drop',
+    });
+    const results = runPreFlight(baseline, modified, 'en');
+    const winboxLan = results.find((r) => r.id === 'lan-winbox')!;
+    expect(winboxLan.status).toBe('REGRESSION');
+    expect(winboxLan.details).toContain('FULL LOCKOUT');
+
+    const withUnsupported = parseRouterOsConfig(`/interface list
+add name=WAN
+add name=LAN
+/interface list member
+add interface=ether1 list=WAN
+add interface=bridge list=LAN
+/ip address
+add address=198.51.100.10/24 interface=ether1
+add address=192.168.88.1/24 interface=bridge
+/ip firewall filter
+add action=accept chain=forward tcp-flags=syn protocol=tcp
+add action=drop chain=forward protocol=tcp`);
+    const findings = auditConfig(withUnsupported, 'en');
+    expect(findings.some((f) => f.id === 'unsupported-matchers')).toBe(true);
+    expect(findings.some((f) => f.id.startsWith('shadow-'))).toBe(false);
   });
 });

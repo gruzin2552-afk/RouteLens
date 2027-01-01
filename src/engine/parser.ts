@@ -88,6 +88,43 @@ function addUnique(arr: string[], value?: string): void {
   }
 }
 
+const HANDLED_PARAMS = new Set([
+  // Метаданные и действия
+  'chain',
+  'action',
+  'disabled',
+  'comment',
+  'log',
+  'log-prefix',
+  'place-before',
+  'dynamic',
+  'invalid',
+  'bytes',
+  'packets',
+  'to-addresses',
+  'to-ports',
+  'jump-target',
+  'reject-with',
+  'hw-offload',
+  'passthrough',
+  // Поддерживаемые матчеры
+  'src-address',
+  'dst-address',
+  'src-address-list',
+  'dst-address-list',
+  'protocol',
+  'src-port',
+  'dst-port',
+  'in-interface',
+  'out-interface',
+  'in-interface-list',
+  'out-interface-list',
+  'connection-state',
+  'connection-nat-state',
+  'ipsec-policy',
+  'dst-address-type',
+]);
+
 export function buildRuleFromParams(
   table: FirewallTable,
   index: number,
@@ -97,6 +134,14 @@ export function buildRuleFromParams(
 ): FirewallRule {
   const disabledVal = (params['disabled'] ?? '').toLowerCase();
   const disabled = disabledVal === 'yes' || disabledVal === 'true';
+
+  const unsupported: Record<string, string> = {};
+  for (const [k, v] of Object.entries(params)) {
+    if (!HANDLED_PARAMS.has(k)) {
+      unsupported[k] = v;
+    }
+  }
+
   return {
     id: customId ?? `${table}-${index}`,
     table,
@@ -119,9 +164,12 @@ export function buildRuleFromParams(
     outInterfaceList: params['out-interface-list'],
     connectionState: params['connection-state']?.toLowerCase(),
     connectionNatState: params['connection-nat-state']?.toLowerCase(),
+    ipsecPolicy: params['ipsec-policy']?.toLowerCase(),
+    dstAddressType: params['dst-address-type']?.toLowerCase(),
     toAddresses: params['to-addresses'],
     toPorts: params['to-ports'],
     jumpTarget: params['jump-target'],
+    unsupportedMatchers: Object.keys(unsupported).length > 0 ? unsupported : undefined,
   };
 }
 
@@ -133,6 +181,7 @@ const KNOWN_SECTIONS = [
   '/ip firewall raw',
   '/ip firewall nat',
   '/ip firewall filter',
+  '/tool mac-server mac-winbox',
 ];
 
 export function parseRouterOsConfig(text: string): ParsedConfig {
@@ -164,10 +213,25 @@ export function parseRouterOsConfig(text: string): ParsedConfig {
       }
       currentSection = matchedSection;
       const rest = line.slice(matchedSection.length).trim();
+      if (matchedSection === '/tool mac-server mac-winbox' && rest.startsWith('set ')) {
+        const params = parseKeyValues(rest.slice(4));
+        if (params['allowed-interface-list']) {
+          config.macWinboxAllowedList = params['allowed-interface-list'];
+        }
+        continue;
+      }
       if (!rest.startsWith('add ')) {
         continue;
       }
       processAdd(matchedSection, rest.slice(4), line, config);
+      continue;
+    }
+
+    if (currentSection === '/tool mac-server mac-winbox' && line.startsWith('set ')) {
+      const params = parseKeyValues(line.slice(4));
+      if (params['allowed-interface-list']) {
+        config.macWinboxAllowedList = params['allowed-interface-list'];
+      }
       continue;
     }
 
