@@ -4,7 +4,7 @@
 
 ![RouteLens — Firewall Sandbox & Auditor](docs/banner.svg)
 
-[![Latest Release](https://img.shields.io/badge/release-v1.0.5-22c55e)](https://github.com/gruzin2552-afk/RouteLens/releases/tag/v1.0.5)
+[![Latest Release](https://img.shields.io/badge/release-v1.1.0-0969da)](https://github.com/gruzin2552-afk/RouteLens/releases/tag/v1.1.0)
 ![100% Client-Side](https://img.shields.io/badge/privacy-100%25%20client--side-10b981)
 ![Formats](https://img.shields.io/badge/formats-MikroTik%20%7C%20iptables%20%7C%20nftables%20%7C%20UFW-06b6d4)
 ![Languages](https://img.shields.io/badge/i18n-EN%20%7C%20RU-6366f1)
@@ -27,15 +27,14 @@
 - **Safe CLI Patch Generator:** exports ready-to-paste commands from Pre-Flight with `Safe Mode (Ctrl+X)`, `iptables-apply`, and `nft -c` safety reminders.
 - **Built-in RU / EN i18n:** auto-detects browser language with a manual `RU | EN` toggle in the header.
 
-## What's New in v1.0.5
+## What's New in v1.1.0
 
-- **MikroTik `/ip service` support:** parses `port=`, `disabled=`, and `address=`; the auditor skips disabled services, probes custom ports, and downgrades `address=`-restricted services to `info`; Pre-Flight uses real WinBox/SSH ports; a compact summary is shown in the editor.
-- **`iptables` table isolation:** `*mangle`, `*security`, and `-t mangle` are isolated into `ignoredSections` instead of leaking into `filter`/`nat`/`raw` or overwriting `*filter` policies.
-- **`nftables` non-terminal statements:** `meta mark`, `ct mark`, `notrack`, and `queue` are preserved with `unsupportedMatchers` instead of being silently dropped, producing honest `UNKNOWN` verdicts.
-- **Fail-closed CLI patcher:** adds rule deletion handling (`remove` on MikroTik, `-D` on `iptables`, `# MANUAL` on `nftables`/`UFW`), blocks ambiguous MikroTik selectors, warns on Linux toggle limitations, fixes false `Reorder` on deletion, and replaces executable `add rule` for middle-chain `nftables` inserts with a `# MANUAL` `position <handle>` template.
-- **`UFW` transparency & Issue Template:** skipped `OUT` and `(v6)` rules are now surfaced in `ignoredSections` and audit findings; added a GitHub Issue template for sharing minimal sanitized config cases.
+- **Wireshark Daylight UI redesign:** flat, high-contrast light engineering theme by default (no gradients, neon, or glow) with thin borders, clean underlined tabs, and a compact segmented demo bar.
+- **Optional Dark Mode (Graphite Console):** one-click light/dark theme toggle in the header, persisted in `localStorage`.
+- **Wireshark-style rule trace highlighting:** instant row-level color coding for `MATCH`, `ACCEPT`, `DROP`, `UNKNOWN`, `NAT`, and `UNSUPPORTED` stages.
+- **Updated docs & assets:** refreshed flat SVG banners, Simulator & Pre-Flight screenshots, and OpenGraph preview.
 
-Full release history: [GitHub Releases](https://github.com/gruzin2552-afk/RouteLens/releases).
+Previous `v1.0.5` highlights included MikroTik `/ip service` support, `iptables *mangle` isolation, `nftables` non-terminal statements (`mark`/`notrack`/`queue`), fail-closed CLI patch deletions, and `UFW` `OUT`/`(v6)` notices. Full release history: [GitHub Releases](https://github.com/gruzin2552-afk/RouteLens/releases).
 
 ## Screenshots
 

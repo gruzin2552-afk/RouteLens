@@ -1,18 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-label="RouteLens — Песочница и аудитор фаерволов">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#020617"/>
-      <stop offset="55%" stop-color="#0f172a"/>
-      <stop offset="100%" stop-color="#082f49"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#06b6d4"/>
-      <stop offset="100%" stop-color="#10b981"/>
-    </linearGradient>
-    <linearGradient id="winCard" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#0c4a6e" stop-opacity="0.55"/>
-      <stop offset="100%" stop-color="#0f172a" stop-opacity="0.95"/>
-    </linearGradient>
     <style>
       .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif; }
       .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace; }
@@ -20,120 +7,120 @@
   </defs>
 
   <!-- Background -->
-  <rect width="1200" height="520" rx="20" fill="url(#bg)"/>
-  <rect x="1" y="1" width="1198" height="518" rx="19" fill="none" stroke="#1e293b" stroke-width="2"/>
+  <rect width="1200" height="520" rx="12" fill="#f6f8fa"/>
+  <rect x="0.5" y="0.5" width="1199" height="519" rx="12" fill="none" stroke="#d0d7de" stroke-width="1"/>
 
-  <!-- Subtle top accent bar -->
-  <rect x="0" y="0" width="1200" height="4" rx="2" fill="url(#accent)"/>
+  <!-- Flat top accent bar -->
+  <rect x="0" y="0" width="1200" height="4" rx="2" fill="#0969da"/>
 
   <!-- Header -->
   <g transform="translate(56, 48)">
     <!-- Shield icon -->
-    <rect x="0" y="2" width="52" height="52" rx="12" fill="#06b6d4" fill-opacity="0.14" stroke="#06b6d4" stroke-opacity="0.45" stroke-width="1.5"/>
-    <path d="M26 14 L38 19 V29 C38 35.5 32.8 40.6 26 42.5 C19.2 40.6 14 35.5 14 29 V19 Z" fill="none" stroke="#22d3ee" stroke-width="2.4" stroke-linejoin="round"/>
-    <path d="M21 28 L24.5 31.5 L31.5 24.5" fill="none" stroke="#34d399" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="0" y="2" width="52" height="52" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+    <path d="M26 14 L38 19 V29 C38 35.5 32.8 40.6 26 42.5 C19.2 40.6 14 35.5 14 29 V19 Z" fill="#ddf4ff" stroke="#0969da" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M21 28 L24.5 31.5 L31.5 24.5" fill="none" stroke="#1a7f37" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 
-    <text x="68" y="31" class="sans" font-size="34" font-weight="800" fill="#f8fafc" letter-spacing="-0.5">RouteLens</text>
-    <text x="68" y="54" class="sans" font-size="16" fill="#94a3b8">Аналог regex101 для фаерволов — 100% локально в браузере</text>
+    <text x="68" y="31" class="sans" font-size="34" font-weight="800" fill="#1f2328" letter-spacing="-0.5">RouteLens</text>
+    <text x="68" y="54" class="sans" font-size="16" fill="#57606a">Аналог regex101 для фаерволов — 100% локально в браузере</text>
 
-    <!-- Format & privacy pills -->
-    <g transform="translate(650, 12)">
-      <rect x="0" y="0" width="84" height="28" rx="14" fill="#06b6d4" fill-opacity="0.14" stroke="#06b6d4" stroke-opacity="0.4"/>
-      <text x="42" y="18" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#67e8f9">MikroTik</text>
+    <!-- Format & privacy badges -->
+    <g transform="translate(650, 14)">
+      <rect x="0" y="0" width="84" height="26" rx="4" fill="#ddf4ff" stroke="#54aeff"/>
+      <text x="42" y="17" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#0550ae">MikroTik</text>
 
-      <rect x="92" y="0" width="84" height="28" rx="14" fill="#06b6d4" fill-opacity="0.14" stroke="#06b6d4" stroke-opacity="0.4"/>
-      <text x="134" y="18" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#67e8f9">iptables</text>
+      <rect x="92" y="0" width="84" height="26" rx="4" fill="#ddf4ff" stroke="#54aeff"/>
+      <text x="134" y="17" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#0550ae">iptables</text>
 
-      <rect x="184" y="0" width="84" height="28" rx="14" fill="#06b6d4" fill-opacity="0.14" stroke="#06b6d4" stroke-opacity="0.4"/>
-      <text x="226" y="18" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#67e8f9">nftables</text>
+      <rect x="184" y="0" width="84" height="26" rx="4" fill="#ddf4ff" stroke="#54aeff"/>
+      <text x="226" y="17" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#0550ae">nftables</text>
 
-      <rect x="276" y="0" width="56" height="28" rx="14" fill="#06b6d4" fill-opacity="0.14" stroke="#06b6d4" stroke-opacity="0.4"/>
-      <text x="304" y="18" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#67e8f9">UFW</text>
+      <rect x="276" y="0" width="56" height="26" rx="4" fill="#ddf4ff" stroke="#54aeff"/>
+      <text x="304" y="17" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#0550ae">UFW</text>
 
-      <rect x="340" y="0" width="98" height="28" rx="14" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.45"/>
-      <text x="389" y="18" text-anchor="middle" class="mono" font-size="11" font-weight="600" fill="#6ee7b7">Без бэкенда</text>
+      <rect x="340" y="0" width="98" height="26" rx="4" fill="#dafbe1" stroke="#82e596"/>
+      <text x="389" y="17" text-anchor="middle" class="mono" font-size="11" font-weight="600" fill="#116329">Без бэкенда</text>
     </g>
   </g>
 
   <!-- Packet Flow Strip -->
   <g transform="translate(56, 134)">
-    <rect x="0" y="0" width="1088" height="68" rx="12" fill="#020617" fill-opacity="0.7" stroke="#1e293b" stroke-width="1.5"/>
+    <rect x="0" y="0" width="1088" height="68" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
 
     <g transform="translate(22, 18)">
-      <rect x="0" y="0" width="110" height="32" rx="8" fill="#1e293b"/>
-      <text x="55" y="20" text-anchor="middle" class="mono" font-size="12" font-weight="700" fill="#e2e8f0">ПАКЕТ</text>
+      <rect x="0" y="0" width="110" height="32" rx="4" fill="#f0f2f5" stroke="#d0d7de"/>
+      <text x="55" y="20" text-anchor="middle" class="mono" font-size="12" font-weight="700" fill="#1f2328">ПАКЕТ</text>
 
-      <text x="128" y="21" text-anchor="middle" class="sans" font-size="16" fill="#475569">→</text>
+      <text x="128" y="21" text-anchor="middle" class="sans" font-size="16" fill="#6e7781">→</text>
 
-      <rect x="146" y="0" width="106" height="32" rx="8" fill="#0f172a" stroke="#334155"/>
-      <text x="199" y="20" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#cbd5e1">RAW</text>
+      <rect x="146" y="0" width="106" height="32" rx="4" fill="#f0f2f5" stroke="#d0d7de"/>
+      <text x="199" y="20" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#57606a">RAW</text>
 
-      <text x="270" y="21" text-anchor="middle" class="sans" font-size="16" fill="#475569">→</text>
+      <text x="270" y="21" text-anchor="middle" class="sans" font-size="16" fill="#6e7781">→</text>
 
-      <rect x="288" y="0" width="120" height="32" rx="8" fill="#083344" stroke="#06b6d4" stroke-opacity="0.6"/>
-      <text x="348" y="20" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#67e8f9">DST-NAT</text>
+      <rect x="288" y="0" width="120" height="32" rx="4" fill="#ddf4ff" stroke="#54aeff"/>
+      <text x="348" y="20" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#0550ae">DST-NAT</text>
 
-      <text x="426" y="21" text-anchor="middle" class="sans" font-size="16" fill="#475569">→</text>
+      <text x="426" y="21" text-anchor="middle" class="sans" font-size="16" fill="#6e7781">→</text>
 
-      <rect x="444" y="0" width="122" height="32" rx="8" fill="#0f172a" stroke="#334155"/>
-      <text x="505" y="20" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#cbd5e1">МАРШРУТ</text>
+      <rect x="444" y="0" width="122" height="32" rx="4" fill="#f0f2f5" stroke="#d0d7de"/>
+      <text x="505" y="20" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#57606a">МАРШРУТ</text>
 
-      <text x="584" y="21" text-anchor="middle" class="sans" font-size="16" fill="#475569">→</text>
+      <text x="584" y="21" text-anchor="middle" class="sans" font-size="16" fill="#6e7781">→</text>
 
-      <rect x="602" y="0" width="120" height="32" rx="8" fill="#451a03" stroke="#f59e0b" stroke-opacity="0.6"/>
-      <text x="662" y="20" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#fcd34d">FILTER</text>
+      <rect x="602" y="0" width="120" height="32" rx="4" fill="#fff8c5" stroke="#d4a72c"/>
+      <text x="662" y="20" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#7d4e00">FILTER</text>
 
-      <text x="740" y="21" text-anchor="middle" class="sans" font-size="16" fill="#475569">→</text>
+      <text x="740" y="21" text-anchor="middle" class="sans" font-size="16" fill="#6e7781">→</text>
 
-      <rect x="758" y="0" width="120" height="32" rx="8" fill="#064e3b" stroke="#10b981" stroke-opacity="0.6"/>
-      <text x="818" y="20" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#6ee7b7">SRC-NAT</text>
+      <rect x="758" y="0" width="120" height="32" rx="4" fill="#dafbe1" stroke="#82e596"/>
+      <text x="818" y="20" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#116329">SRC-NAT</text>
 
-      <text x="896" y="21" text-anchor="middle" class="sans" font-size="16" fill="#475569">→</text>
+      <text x="896" y="21" text-anchor="middle" class="sans" font-size="16" fill="#6e7781">→</text>
 
-      <rect x="914" y="0" width="130" height="32" rx="8" fill="url(#accent)"/>
-      <text x="979" y="20" text-anchor="middle" class="mono" font-size="12" font-weight="800" fill="#020617">ВЕРДИКТ</text>
+      <rect x="914" y="0" width="130" height="32" rx="4" fill="#1a7f37"/>
+      <text x="979" y="20" text-anchor="middle" class="mono" font-size="12" font-weight="800" fill="#ffffff">ВЕРДИКТ</text>
     </g>
   </g>
 
   <!-- Section Title -->
-  <text x="56" y="242" class="sans" font-size="14" font-weight="700" fill="#64748b" letter-spacing="1.2">ЧЕМ ROUTELENS ЛУЧШЕ АНАЛОГОВ</text>
+  <text x="56" y="242" class="sans" font-size="13" font-weight="700" fill="#57606a" letter-spacing="1.2">ЧЕМ ROUTELENS ЛУЧШЕ АНАЛОГОВ</text>
 
   <!-- Comparison Card 1: Узкие GitHub-утилиты -->
   <g transform="translate(56, 260)">
-    <rect x="0" y="0" width="340" height="212" rx="14" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
-    <text x="24" y="34" class="sans" font-size="17" font-weight="700" fill="#cbd5e1">Узкие GitHub-утилиты</text>
-    <text x="24" y="54" class="sans" font-size="12" fill="#64748b">Одиночные скрипты и визуализаторы</text>
-    <line x1="24" y1="68" x2="316" y2="68" stroke="#1e293b"/>
-    <text x="24" y="96" class="sans" font-size="13.5" fill="#94a3b8">✗  Обычно только 1 формат</text>
-    <text x="24" y="124" class="sans" font-size="13.5" fill="#94a3b8">✗  Нет Pre-Flight Diff (ДО / ПОСЛЕ)</text>
-    <text x="24" y="152" class="sans" font-size="13.5" fill="#94a3b8">✗  Нет генератора CLI-патчей</text>
-    <text x="24" y="180" class="sans" font-size="13.5" fill="#94a3b8">✗  Нет кнопки «Замазать IP»</text>
+    <rect x="0" y="0" width="340" height="212" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+    <text x="24" y="34" class="sans" font-size="17" font-weight="700" fill="#1f2328">Узкие GitHub-утилиты</text>
+    <text x="24" y="54" class="sans" font-size="12" fill="#57606a">Одиночные скрипты и визуализаторы</text>
+    <line x1="24" y1="68" x2="316" y2="68" stroke="#e1e4e8"/>
+    <text x="24" y="96" class="sans" font-size="13.5" fill="#57606a">✗  Обычно только 1 формат</text>
+    <text x="24" y="124" class="sans" font-size="13.5" fill="#57606a">✗  Нет Pre-Flight Diff (ДО / ПОСЛЕ)</text>
+    <text x="24" y="152" class="sans" font-size="13.5" fill="#57606a">✗  Нет генератора CLI-патчей</text>
+    <text x="24" y="180" class="sans" font-size="13.5" fill="#57606a">✗  Нет кнопки «Замазать IP»</text>
   </g>
 
   <!-- Comparison Card 2: Enterprise NSPM -->
   <g transform="translate(420, 260)">
-    <rect x="0" y="0" width="340" height="212" rx="14" fill="#0f172a" stroke="#451a03" stroke-width="1.5"/>
-    <text x="24" y="34" class="sans" font-size="17" font-weight="700" fill="#fcd34d">Enterprise NSPM</text>
-    <text x="24" y="54" class="sans" font-size="12" fill="#92400e">Tufin · AlgoSec · FireMon</text>
-    <line x1="24" y1="68" x2="316" y2="68" stroke="#1e293b"/>
-    <text x="24" y="96" class="sans" font-size="13.5" fill="#fde68a">!  От $30 000 в год</text>
-    <text x="24" y="124" class="sans" font-size="13.5" fill="#fde68a">!  Тяжёлые серверы и внедрение</text>
-    <text x="24" y="152" class="sans" font-size="13.5" fill="#94a3b8">✗  Нет MikroTik RouterOS и UFW</text>
-    <text x="24" y="180" class="sans" font-size="13.5" fill="#94a3b8">✗  Не для быстрой проверки за 5 сек</text>
+    <rect x="0" y="0" width="340" height="212" rx="8" fill="#ffffff" stroke="#d4a72c" stroke-width="1"/>
+    <text x="24" y="34" class="sans" font-size="17" font-weight="700" fill="#7d4e00">Enterprise NSPM</text>
+    <text x="24" y="54" class="sans" font-size="12" fill="#9a6700">Tufin · AlgoSec · FireMon</text>
+    <line x1="24" y1="68" x2="316" y2="68" stroke="#e1e4e8"/>
+    <text x="24" y="96" class="sans" font-size="13.5" fill="#7d4e00">!  От $30 000 в год</text>
+    <text x="24" y="124" class="sans" font-size="13.5" fill="#7d4e00">!  Тяжёлые серверы и внедрение</text>
+    <text x="24" y="152" class="sans" font-size="13.5" fill="#57606a">✗  Нет MikroTik RouterOS и UFW</text>
+    <text x="24" y="180" class="sans" font-size="13.5" fill="#57606a">✗  Не для быстрой проверки за 5 сек</text>
   </g>
 
   <!-- Comparison Card 3: RouteLens (Winner) -->
   <g transform="translate(784, 260)">
-    <rect x="0" y="0" width="360" height="212" rx="14" fill="url(#winCard)" stroke="#06b6d4" stroke-width="2"/>
-    <rect x="234" y="16" width="106" height="22" rx="11" fill="url(#accent)"/>
-    <text x="287" y="31" text-anchor="middle" class="mono" font-size="10.5" font-weight="800" fill="#020617">ВСЁ В ОДНОМ</text>
-    <text x="24" y="34" class="sans" font-size="18" font-weight="800" fill="#f8fafc">RouteLens</text>
-    <text x="24" y="54" class="sans" font-size="12" fill="#67e8f9">Бесплатно · 100% локально</text>
-    <line x1="24" y1="68" x2="336" y2="68" stroke="#0e7490" stroke-opacity="0.6"/>
-    <text x="24" y="94" class="sans" font-size="13.5" font-weight="600" fill="#ecfeff">✓  4 формата с автоопределением</text>
-    <text x="24" y="118" class="sans" font-size="13.5" font-weight="600" fill="#ecfeff">✓  Симулятор пакета + полный NAT</text>
-    <text x="24" y="142" class="sans" font-size="13.5" font-weight="600" fill="#ecfeff">✓  Аудит дыр + Shadow Rules</text>
-    <text x="24" y="166" class="sans" font-size="13.5" font-weight="600" fill="#ecfeff">✓  Pre-Flight Diff + CLI-патч</text>
-    <text x="24" y="190" class="sans" font-size="13.5" font-weight="600" fill="#6ee7b7">✓  «Замазать IP» в 1 клик (RFC 5737)</text>
+    <rect x="0" y="0" width="360" height="212" rx="8" fill="#ffffff" stroke="#0969da" stroke-width="2"/>
+    <rect x="234" y="16" width="106" height="22" rx="4" fill="#0969da"/>
+    <text x="287" y="31" text-anchor="middle" class="mono" font-size="10.5" font-weight="800" fill="#ffffff">ВСЁ В ОДНОМ</text>
+    <text x="24" y="34" class="sans" font-size="18" font-weight="800" fill="#1f2328">RouteLens</text>
+    <text x="24" y="54" class="sans" font-size="12" fill="#0969da">Бесплатно · 100% локально</text>
+    <line x1="24" y1="68" x2="336" y2="68" stroke="#d0d7de"/>
+    <text x="24" y="94" class="sans" font-size="13.5" font-weight="600" fill="#1f2328">✓  4 формата с автоопределением</text>
+    <text x="24" y="118" class="sans" font-size="13.5" font-weight="600" fill="#1f2328">✓  Симулятор пакета + полный NAT</text>
+    <text x="24" y="142" class="sans" font-size="13.5" font-weight="600" fill="#1f2328">✓  Аудит дыр + Shadow Rules</text>
+    <text x="24" y="166" class="sans" font-size="13.5" font-weight="600" fill="#1f2328">✓  Pre-Flight Diff + CLI-патч</text>
+    <text x="24" y="190" class="sans" font-size="13.5" font-weight="600" fill="#1a7f37">✓  «Замазать IP» в 1 клик (RFC 5737)</text>
   </g>
 </svg>

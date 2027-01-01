@@ -4,7 +4,7 @@
 
 ![RouteLens — Песочница и аудитор фаерволов](docs/banner-ru.svg)
 
-[![Последний релиз](https://img.shields.io/badge/релиз-v1.0.5-22c55e)](https://github.com/gruzin2552-afk/RouteLens/releases/tag/v1.0.5)
+[![Последний релиз](https://img.shields.io/badge/релиз-v1.1.0-0969da)](https://github.com/gruzin2552-afk/RouteLens/releases/tag/v1.1.0)
 ![100% Локально](https://img.shields.io/badge/приватность-100%25%20в%20браузере-10b981)
 ![Форматы](https://img.shields.io/badge/форматы-MikroTik%20%7C%20iptables%20%7C%20nftables%20%7C%20UFW-06b6d4)
 ![Языки](https://img.shields.io/badge/язык-RU%20%7C%20EN-6366f1)
@@ -27,15 +27,14 @@
 - **Безопасный CLI-патч:** генерирует готовые команды из Pre-Flight с подсказками про `Safe Mode (Ctrl+X)`, `iptables-apply` и `nft -c`.
 - **Поддержка RU / EN:** автоматически подхватывает язык браузера, плюс ручной переключатель `RU | EN` в шапке.
 
-## Что нового в v1.0.5
+## Что нового в v1.1.0
 
-- **Поддержка MikroTik `/ip service`:** парсятся `port=`, `disabled=`, `address=`; аудит пропускает отключённые сервисы, проверяет кастомные порты и понижает ограниченные по `address=` сервисы до `info`; Pre-Flight использует реальные порты WinBox/SSH; краткая сводка выводится в редакторе.
-- **Изоляция таблиц `iptables`:** `*mangle`, `*security` и `-t mangle` попадают в `ignoredSections`, больше не протекают в `filter`/`nat`/`raw` и не перетирают политики `*filter`.
-- **Нетерминальные правила `nftables`:** `meta mark`, `ct mark`, `notrack`, `queue` больше не теряются, а сохраняются с `unsupportedMatchers` → честный вердикт `UNKNOWN`.
-- **Fail-closed генератор CLI-патчей:** добавлена обработка удаления правил (`remove` в MikroTik, `-D` в `iptables`, `# MANUAL` в `nftables`/`UFW`), блокировка неоднозначных селекторов (`ambiguous`), предупреждения для Linux toggle, исправлен ложный `Reorder` при удалении и убран исполняемый `add rule` при вставке `nftables` в середину цепочки (выдаётся шаблон `position <handle>`).
-- **Прозрачность `UFW` и шаблон Issue:** пропущенные правила `OUT` и `(v6)` теперь явно отображаются в `ignoredSections` и аудите; добавлен шаблон GitHub Issue для обезличенных кейсов.
+- **Редизайн интерфейса Wireshark Daylight:** плоская, контрастная светлая инженерная тема по умолчанию (без градиентов, неона и глянца) с тонкими рамками, плоскими вкладками и компактной панелью демо-конфигов.
+- **Опциональная тёмная тема (Graphite Console):** переключатель светлой/тёмной темы в шапке с сохранением выбора в `localStorage`.
+- **Wireshark-подсветка трассировки:** мгновенное цветокодирование строк `MATCH`, `ACCEPT`, `DROP`, `UNKNOWN`, `NAT` и `UNSUPPORTED`.
+- **Обновлённые материалы репозитория:** новые плоские SVG-баннеры, свежие скриншоты `Packet Simulator` и `Pre-Flight` и обновлённое OpenGraph-превью.
 
-Полная история релизов: [GitHub Releases](https://github.com/gruzin2552-afk/RouteLens/releases).
+В предыдущем `v1.0.5` добавлены поддержка `/ip service`, изоляция `iptables *mangle`, нетерминальные правила `nftables` (`mark`/`notrack`/`queue`), fail-closed удаления в CLI-патчах и уведомления о `UFW` `OUT`/`(v6)`. Полная история релизов: [GitHub Releases](https://github.com/gruzin2552-afk/RouteLens/releases).
 
 ## Скриншоты
 
