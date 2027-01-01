@@ -15,9 +15,19 @@ import { PreFlightPanel } from './components/PreFlightPanel';
 import { detectInitialLocale, saveLocale, TRANSLATIONS, type Locale } from './i18n';
 
 type ActiveTab = 'simulator' | 'audit' | 'preflight' | 'help';
+type ThemeMode = 'light' | 'dark';
+
+function detectInitialTheme(): ThemeMode {
+  try {
+    return localStorage.getItem('routelens_theme') === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
 
 export function App() {
   const [locale, setLocale] = useState<Locale>(() => detectInitialLocale());
+  const [theme, setTheme] = useState<ThemeMode>(() => detectInitialTheme());
   const [activeDemo, setActiveDemo] = useState<DemoConfig>(DEMO_CONFIGS[0]);
   const [configText, setConfigText] = useState(DEMO_CONFIGS[0].configText);
   const [packet, setPacket] = useState<TestPacket>(DEMO_CONFIGS[0].presets[0].packet);
@@ -31,6 +41,15 @@ export function App() {
     document.title = t.pageTitle;
     saveLocale(locale);
   }, [locale, t.pageTitle]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      localStorage.setItem('routelens_theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
 
   const parsed = useMemo(() => parseFirewallConfig(configText), [configText]);
   const simulation = useMemo(() => simulatePacket(parsed, packet, locale), [parsed, packet, locale]);
@@ -78,10 +97,12 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[var(--bg-app)] text-[var(--text-primary)] flex flex-col">
       <Header
         locale={locale}
         onChangeLocale={setLocale}
+        theme={theme}
+        onToggleTheme={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
         activeDemoId={activeDemo.id}
         activeFormat={parsed.format}
         onSelectDemo={handleSelectDemo}
@@ -92,40 +113,15 @@ export function App() {
         onOpenHelp={() => setActiveTab('help')}
       />
 
-      <main className="max-w-7xl w-full mx-auto px-4 py-5 flex-1 flex flex-col gap-4">
-        {showOnboarding && activeTab !== 'help' && (
-          <div className="bg-cyan-500/10 border border-cyan-500/30 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-cyan-100">
-            <div>
-              <strong>{t.onboardingTitle}</strong> {t.onboardingText}
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setActiveTab('help')}
-                className="px-2.5 py-1 rounded-md bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 font-medium cursor-pointer"
-              >
-                {t.onboardingOpenHelp}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowOnboarding(false)}
-                className="p-1 rounded hover:bg-slate-800/60 text-cyan-300 cursor-pointer"
-                title={t.onboardingCloseTitle}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Навигация по режимам */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
+      {/* Навигация по режимам (плоские вкладки с нижней линией) */}
+      <nav className="bg-[var(--bg-surface)] border-b border-[var(--border-default)]">
+        <div className="max-w-7xl w-full mx-auto px-4 flex flex-wrap items-center gap-1">
           <button
             onClick={() => setActiveTab('simulator')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border transition cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition cursor-pointer ${
               activeTab === 'simulator'
-                ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-200'
-                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <Activity className="w-4 h-4" />
@@ -133,20 +129,20 @@ export function App() {
           </button>
           <button
             onClick={() => setActiveTab('audit')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border transition cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition cursor-pointer ${
               activeTab === 'audit'
-                ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-200'
-                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <ShieldAlert className="w-4 h-4" />
             {t.tabAudit}
             {findings.length > 0 && (
               <span
-                className={`text-[11px] px-1.5 py-0.5 rounded-full font-mono ${
+                className={`text-[11px] px-1.5 py-0.5 rounded font-mono font-semibold border ${
                   criticalCount > 0
-                    ? 'bg-rose-500/20 text-rose-300'
-                    : 'bg-amber-500/20 text-amber-300'
+                    ? 'bg-[var(--err-bg)] text-[var(--err-text)] border-[var(--err-border)]'
+                    : 'bg-[var(--warn-bg)] text-[var(--warn-text)] border-[var(--warn-border)]'
                 }`}
               >
                 {findings.length}
@@ -155,10 +151,10 @@ export function App() {
           </button>
           <button
             onClick={() => setActiveTab('preflight')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border transition cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition cursor-pointer ${
               activeTab === 'preflight'
-                ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-200'
-                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <GitCompareArrows className="w-4 h-4" />
@@ -166,16 +162,43 @@ export function App() {
           </button>
           <button
             onClick={() => setActiveTab('help')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border transition cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium border-b-2 -mb-px transition cursor-pointer ${
               activeTab === 'help'
-                ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-200'
-                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <BookOpen className="w-4 h-4" />
             {t.tabHelp}
           </button>
         </div>
+      </nav>
+
+      <main className="max-w-7xl w-full mx-auto px-4 py-4 flex-1 flex flex-col gap-4">
+        {showOnboarding && activeTab !== 'help' && (
+          <div className="bg-[var(--accent-soft)] border border-[var(--accent-border)] rounded-md px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--accent-text)]">
+            <div>
+              <strong>{t.onboardingTitle}</strong> {t.onboardingText}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab('help')}
+                className="px-2.5 py-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border border-[var(--accent-border)] text-[var(--accent-text)] font-medium cursor-pointer"
+              >
+                {t.onboardingOpenHelp}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowOnboarding(false)}
+                className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--accent-text)] cursor-pointer"
+                title={t.onboardingCloseTitle}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {activeTab === 'simulator' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -216,17 +239,17 @@ export function App() {
         )}
       </main>
 
-      <footer className="border-t border-slate-800/80 bg-slate-950/80">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+      <footer className="border-t border-[var(--border-default)] bg-[var(--bg-surface)]">
+        <div className="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
           <div>
-            <span className="font-semibold text-slate-400">RouteLens</span> · {t.footerNote}
+            <span className="font-semibold text-[var(--text-primary)]">RouteLens</span> · {t.footerNote}
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <a
               href="https://github.com/gruzin2552-afk/RouteLens"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-amber-300 transition"
+              className="hover:text-[var(--accent)] transition"
             >
               {t.footerStar}
             </a>
@@ -234,7 +257,7 @@ export function App() {
               href="https://github.com/gruzin2552-afk/RouteLens/issues/new"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-cyan-300 transition"
+              className="hover:text-[var(--accent)] transition"
             >
               {t.footerFeedback}
             </a>

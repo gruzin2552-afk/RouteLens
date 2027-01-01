@@ -1,9 +1,16 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="google-site-verification" content="ufkwv_lyUdakItIY7A_qt3F9q6CX9R_MmXo1L8syW64" />
+    <script>
+      try {
+        if (localStorage.getItem('routelens_theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>RouteLens — Firewall Sandbox &amp; Auditor</title>
     <meta
@@ -35,7 +42,7 @@
     />
     <meta name="twitter:image" content="https://gruzin2552-afk.github.io/RouteLens/og-preview.png" />
   </head>
-  <body class="bg-slate-950 text-slate-100 antialiased">
+  <body class="antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

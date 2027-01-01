@@ -152,14 +152,14 @@ export function PreFlightPanel({ locale, baseline }: PreFlightPanelProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-300">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--text-secondary)]">
         <div>
-          {t.preflightHintPrefix} <strong className="text-slate-100">↑/↓</strong>, {t.preflightHintSuffix}
+          {t.preflightHintPrefix} <strong className="text-[var(--text-primary)]">↑/↓</strong>, {t.preflightHintSuffix}
         </div>
         <button
           type="button"
           onClick={simulateBreakAdmin}
-          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 font-medium cursor-pointer"
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[var(--err-bg)] hover:opacity-90 border border-[var(--err-border)] text-[var(--err-text)] font-medium cursor-pointer"
         >
           <ShieldAlert className="w-3.5 h-3.5" />
           {baseline.format === 'mikrotik' ? t.breakWinbox : t.breakSsh}
@@ -167,275 +167,288 @@ export function PreFlightPanel({ locale, baseline }: PreFlightPanelProps) {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      {/* Левая колонка: редактор правил */}
-      <div className="lg:col-span-7 flex flex-col gap-3">
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              {(['filter', 'nat', 'raw'] as FirewallTable[]).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setTable(t)}
-                  className={`px-3 py-1 rounded-md text-xs font-mono font-medium border cursor-pointer ${
-                    table === t
-                      ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
-                      : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {t} ({modified.rules[t].length})
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={resetChanges}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 cursor-pointer"
-            >
-              <RotateCcw className="w-3 h-3" />
-              {t.resetChanges}
-            </button>
-          </div>
-
-          {/* Форма быстрого добавления правила */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-lg p-3 flex flex-col gap-2">
-            <div className="text-xs font-semibold text-slate-300">
-              {t.addTestRuleTitle}
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-              <select
-                value={quickChain}
-                onChange={(e) => setQuickChain(e.target.value)}
-                className="bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono"
-              >
-                <option value="input">input</option>
-                <option value="forward">forward</option>
-                <option value="dstnat">dstnat</option>
-                <option value="srcnat">srcnat</option>
-              </select>
-              <select
-                value={quickAction}
-                onChange={(e) => setQuickAction(e.target.value)}
-                className="bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono"
-              >
-                <option value="drop">drop</option>
-                <option value="accept">accept</option>
-                <option value="reject">reject</option>
-              </select>
-              <input
-                type="text"
-                placeholder={t.dstPortPlaceholder}
-                value={quickPort}
-                onChange={(e) => setQuickPort(e.target.value)}
-                className="bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono"
-              />
-              <input
-                type="text"
-                placeholder="in-list (WAN/LAN)"
-                value={quickInList}
-                onChange={(e) => setQuickInList(e.target.value)}
-                className="bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono"
-              />
-              <select
-                value={position}
-                onChange={(e) => setPosition(e.target.value as 'top' | 'bottom')}
-                className="bg-slate-900 border border-slate-700 rounded px-2 py-1"
-              >
-                <option value="top">{t.posTop}</option>
-                <option value="bottom">{t.posBottom}</option>
-              </select>
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={rawInput}
-                onChange={(e) => setRawInput(e.target.value)}
-                placeholder={t.rawRulePlaceholder}
-                className="flex-1 bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-200"
-              />
+        {/* Левая колонка: редактор правил */}
+        <div className="lg:col-span-7 flex flex-col gap-3">
+          <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-md overflow-hidden flex flex-col">
+            <div className="px-3.5 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-default)] flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex rounded border border-[var(--border-default)] overflow-hidden divide-x divide-[var(--border-default)] bg-[var(--bg-surface)]">
+                {(['filter', 'nat', 'raw'] as FirewallTable[]).map((tbl) => (
+                  <button
+                    key={tbl}
+                    onClick={() => setTable(tbl)}
+                    className={`px-3 py-1 text-xs font-mono font-medium cursor-pointer transition ${
+                      table === tbl
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-semibold'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {tbl} ({modified.rules[tbl].length})
+                  </button>
+                ))}
+              </div>
               <button
-                onClick={addQuickRule}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium cursor-pointer"
+                onClick={resetChanges}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border border-[var(--border-default)] text-[var(--text-secondary)] cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
-                {t.addButton}
+                <RotateCcw className="w-3 h-3" />
+                {t.resetChanges}
               </button>
             </div>
-          </div>
 
-          {/* Список правил */}
-          <div className="divide-y divide-slate-800 border border-slate-800 rounded-lg overflow-hidden">
-            {currentRules.length === 0 ? (
-              <div className="p-4 text-xs text-slate-500 text-center">{t.noRulesTable(table)}</div>
-            ) : (
-              currentRules.map((rule, idx) => (
-                <div
-                  key={rule.id}
-                  className={`px-3 py-2 flex items-center justify-between gap-2 text-xs ${
-                    rule.disabled ? 'opacity-45 bg-slate-950/60' : 'bg-slate-900'
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono text-slate-500">{idx + 1}.</span>
-                      <span className="font-mono text-cyan-400">{rule.chain}</span>
-                      <span
-                        className={`font-mono font-semibold ${
-                          rule.action === 'drop' || rule.action === 'reject'
-                            ? 'text-rose-400'
-                            : 'text-emerald-400'
-                        }`}
-                      >
-                        {rule.action}
-                      </span>
-                      {rule.comment && (
-                        <span className="text-slate-400 truncate italic">"{rule.comment}"</span>
-                      )}
-                    </div>
-                    <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
-                      {rule.rawLine}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      onClick={() => moveRule(idx, -1)}
-                      disabled={idx === 0}
-                      className="p-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 cursor-pointer"
-                      title="Поднять выше"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => moveRule(idx, 1)}
-                      disabled={idx === currentRules.length - 1}
-                      className="p-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 cursor-pointer"
-                      title="Опустить ниже"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => toggleRule(idx)}
-                      className={`p-1 rounded border cursor-pointer ${
-                        rule.disabled
-                          ? 'bg-slate-800 border-slate-700 text-slate-500'
-                          : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                      }`}
-                      title={rule.disabled ? 'Включить правило' : 'Отключить правило'}
-                    >
-                      <Power className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+            <div className="p-3.5 flex flex-col gap-3">
+              {/* Форма быстрого добавления правила */}
+              <div className="bg-[var(--bg-subtle)] border border-[var(--border-default)] rounded p-3 flex flex-col gap-2">
+                <div className="text-xs font-semibold text-[var(--text-primary)]">
+                  {t.addTestRuleTitle}
                 </div>
-              ))
-            )}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+                  <select
+                    value={quickChain}
+                    onChange={(e) => setQuickChain(e.target.value)}
+                    className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded px-2 py-1 font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                  >
+                    <option value="input">input</option>
+                    <option value="forward">forward</option>
+                    <option value="dstnat">dstnat</option>
+                    <option value="srcnat">srcnat</option>
+                  </select>
+                  <select
+                    value={quickAction}
+                    onChange={(e) => setQuickAction(e.target.value)}
+                    className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded px-2 py-1 font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                  >
+                    <option value="drop">drop</option>
+                    <option value="accept">accept</option>
+                    <option value="reject">reject</option>
+                  </select>
+                  <input
+                    type="text"
+                    placeholder={t.dstPortPlaceholder}
+                    value={quickPort}
+                    onChange={(e) => setQuickPort(e.target.value)}
+                    className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded px-2 py-1 font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <input
+                    type="text"
+                    placeholder="in-list (WAN/LAN)"
+                    value={quickInList}
+                    onChange={(e) => setQuickInList(e.target.value)}
+                    className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded px-2 py-1 font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <select
+                    value={position}
+                    onChange={(e) => setPosition(e.target.value as 'top' | 'bottom')}
+                    className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded px-2 py-1 text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                  >
+                    <option value="top">{t.posTop}</option>
+                    <option value="bottom">{t.posBottom}</option>
+                  </select>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={rawInput}
+                    onChange={(e) => setRawInput(e.target.value)}
+                    placeholder={t.rawRulePlaceholder}
+                    className="flex-1 bg-[var(--bg-surface)] border border-[var(--border-default)] rounded px-2.5 py-1.5 text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <button
+                    onClick={addQuickRule}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[var(--accent)] hover:opacity-90 text-white text-xs font-medium cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {t.addButton}
+                  </button>
+                </div>
+              </div>
+
+              {/* Список правил */}
+              <div className="divide-y divide-[var(--border-muted)] border border-[var(--border-default)] rounded overflow-hidden">
+                {currentRules.length === 0 ? (
+                  <div className="p-4 text-xs text-[var(--text-muted)] text-center">{t.noRulesTable(table)}</div>
+                ) : (
+                  currentRules.map((rule, idx) => {
+                    const isDrop = rule.action === 'drop' || rule.action === 'reject';
+                    const isAccept = rule.action === 'accept';
+                    const rowCls = rule.disabled
+                      ? 'opacity-50 bg-[var(--bg-subtle)]'
+                      : isDrop
+                      ? 'bg-[var(--err-row)]'
+                      : isAccept
+                      ? 'bg-[var(--ok-row)]'
+                      : 'bg-[var(--bg-surface)]';
+                    return (
+                      <div
+                        key={rule.id}
+                        className={`px-3 py-2 flex items-center justify-between gap-2 text-xs ${rowCls}`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-[var(--text-muted)]">{idx + 1}.</span>
+                            <span className="font-mono font-medium text-[var(--accent-text)]">{rule.chain}</span>
+                            <span
+                              className={`font-mono font-bold ${
+                                isDrop ? 'text-[var(--err-text)]' : 'text-[var(--ok-text)]'
+                              }`}
+                            >
+                              {rule.action}
+                            </span>
+                            {rule.comment && (
+                              <span className="text-[var(--text-secondary)] truncate italic">"{rule.comment}"</span>
+                            )}
+                          </div>
+                          <div className="text-[11px] font-mono text-[var(--text-muted)] truncate mt-0.5">
+                            {rule.rawLine}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            onClick={() => moveRule(idx, -1)}
+                            disabled={idx === 0}
+                            className="p-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border border-[var(--border-default)] text-[var(--text-secondary)] disabled:opacity-30 cursor-pointer"
+                            title="Поднять выше"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => moveRule(idx, 1)}
+                            disabled={idx === currentRules.length - 1}
+                            className="p-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border border-[var(--border-default)] text-[var(--text-secondary)] disabled:opacity-30 cursor-pointer"
+                            title="Опустить ниже"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => toggleRule(idx)}
+                            className={`p-1 rounded border cursor-pointer ${
+                              rule.disabled
+                                ? 'bg-[var(--bg-surface)] border-[var(--border-default)] text-[var(--text-muted)]'
+                                : 'bg-[var(--ok-bg)] border-[var(--ok-border)] text-[var(--ok-text)]'
+                            }`}
+                            title={rule.disabled ? 'Включить правило' : 'Отключить правило'}
+                          >
+                            <Power className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Правая колонка: Diff ДО / ПОСЛЕ */}
-      <div className="lg:col-span-5 flex flex-col gap-3">
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-100">{t.diffTitle}</h3>
-            <div className="flex items-center gap-2 text-xs">
+        {/* Правая колонка: Diff ДО / ПОСЛЕ */}
+        <div className="lg:col-span-5 flex flex-col gap-3">
+          <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-md overflow-hidden flex flex-col">
+            <div className="px-3.5 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-default)] flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">{t.diffTitle}</h3>
+              <div className="flex items-center gap-2 text-xs">
+                {regressions.length > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-[var(--err-solid)] text-white font-semibold">
+                    {regressions.length} {t.regressShort}
+                  </span>
+                )}
+                {improvements.length > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-[var(--ok-solid)] text-white font-semibold">
+                    +{improvements.length} {t.improveShort}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="p-3.5 flex flex-col gap-2.5">
               {regressions.length > 0 && (
-                <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 font-semibold">
-                  {regressions.length} {t.regressShort}
-                </span>
+                <div className="bg-[var(--err-bg)] border border-[var(--err-border)] rounded p-2.5 text-xs text-[var(--err-text)] flex items-start gap-2">
+                  <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="font-bold">{t.regressWarnTitle}</div>
+                    <div>{t.regressWarnDesc(regressions.length)}</div>
+                  </div>
+                </div>
               )}
-              {improvements.length > 0 && (
-                <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold">
-                  +{improvements.length} {t.improveShort}
-                </span>
-              )}
+
+              <div className="flex flex-col gap-2">
+                {results.map((r) => {
+                  const cls =
+                    r.status === 'REGRESSION'
+                      ? 'bg-[var(--err-bg)] border-[var(--err-border)] text-[var(--err-text)]'
+                      : r.status === 'IMPROVEMENT'
+                      ? 'bg-[var(--ok-bg)] border-[var(--ok-border)] text-[var(--ok-text)]'
+                      : 'bg-[var(--bg-subtle)] border-[var(--border-default)] text-[var(--text-primary)]';
+                  return (
+                    <div key={r.id} className={`border rounded p-2.5 text-xs ${cls}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 font-medium">
+                          {r.status === 'REGRESSION' ? (
+                            <ShieldAlert className="w-4 h-4 text-[var(--err-solid)] shrink-0" />
+                          ) : r.status === 'IMPROVEMENT' ? (
+                            <CheckCircle2 className="w-4 h-4 text-[var(--ok-solid)] shrink-0" />
+                          ) : (
+                            <Minus className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                          )}
+                          <span>{r.label}</span>
+                        </div>
+                        <span className="font-mono text-[11px] font-semibold">
+                          {r.beforeVerdict} → {r.afterVerdict}
+                        </span>
+                      </div>
+                      <div className="text-[11px] opacity-85 mt-1">{r.details}</div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          {regressions.length > 0 && (
-            <div className="bg-rose-500/15 border border-rose-500/50 rounded-lg p-3 text-xs text-rose-200 flex items-start gap-2">
-              <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-              <div>
-                <div className="font-bold">{t.regressWarnTitle}</div>
-                <div>{t.regressWarnDesc(regressions.length)}</div>
+          {/* Блок безопасного CLI-патча */}
+          {patch.hasChanges && (
+            <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-md overflow-hidden flex flex-col">
+              <div className="px-3.5 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-default)] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+                  <Terminal className="w-4 h-4 text-[var(--text-secondary)]" />
+                  <span>{t.patchTitle}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyPatch}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border border-[var(--border-default)] text-[var(--text-primary)] cursor-pointer"
+                >
+                  {patchCopied ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[var(--ok-solid)]" />
+                      {t.commandsCopied}
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      {t.copyCommands}
+                    </>
+                  )}
+                </button>
+              </div>
+              <div className="p-3.5 flex flex-col gap-2">
+                {regressions.length > 0 && (
+                  <div className="text-[11px] bg-[var(--err-bg)] border border-[var(--err-border)] text-[var(--err-text)] rounded px-2.5 py-1.5">
+                    {t.patchRegressWarn(regressions.length)}
+                  </div>
+                )}
+                {patch.warnings.length > 0 && (
+                  <div className="text-[11px] bg-[var(--warn-bg)] border border-[var(--warn-border)] text-[var(--warn-text)] rounded px-2.5 py-1.5 space-y-1">
+                    {patch.warnings.map((w, i) => (
+                      <div key={i}>{w}</div>
+                    ))}
+                  </div>
+                )}
+                <pre className="bg-[var(--bg-code)] border border-[var(--border-default)] rounded p-3 text-[11px] font-mono text-[var(--text-primary)] overflow-x-auto whitespace-pre-wrap">
+                  {patch.commands}
+                </pre>
               </div>
             </div>
           )}
-
-          <div className="flex flex-col gap-2">
-            {results.map((r) => {
-              const cls =
-                r.status === 'REGRESSION'
-                  ? 'bg-rose-500/10 border-rose-500/40 text-rose-200'
-                  : r.status === 'IMPROVEMENT'
-                  ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-200'
-                  : 'bg-slate-950/70 border-slate-800 text-slate-300';
-              return (
-                <div key={r.id} className={`border rounded-lg p-3 text-xs ${cls}`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 font-medium">
-                      {r.status === 'REGRESSION' ? (
-                        <ShieldAlert className="w-4 h-4 text-rose-400" />
-                      ) : r.status === 'IMPROVEMENT' ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                      ) : (
-                        <Minus className="w-4 h-4 text-slate-500" />
-                      )}
-                      <span>{r.label}</span>
-                    </div>
-                    <span className="font-mono text-[11px]">
-                      {r.beforeVerdict} → {r.afterVerdict}
-                    </span>
-                  </div>
-                  <div className="text-[11px] opacity-80 mt-1">{r.details}</div>
-                </div>
-              );
-            })}
-          </div>
         </div>
-
-        {/* Блок безопасного CLI-патча */}
-        {patch.hasChanges && (
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-                <Terminal className="w-4 h-4 text-cyan-400" />
-                <span>{t.patchTitle}</span>
-              </div>
-              <button
-                type="button"
-                onClick={handleCopyPatch}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer"
-              >
-                {patchCopied ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    {t.commandsCopied}
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    {t.copyCommands}
-                  </>
-                )}
-              </button>
-            </div>
-            {regressions.length > 0 && (
-              <div className="text-[11px] bg-rose-500/15 border border-rose-500/40 text-rose-200 rounded-lg px-2.5 py-1.5">
-                {t.patchRegressWarn(regressions.length)}
-              </div>
-            )}
-            {patch.warnings.length > 0 && (
-              <div className="text-[11px] bg-amber-500/15 border border-amber-500/40 text-amber-200 rounded-lg px-2.5 py-1.5 space-y-1">
-                {patch.warnings.map((w, i) => (
-                  <div key={i}>{w}</div>
-                ))}
-              </div>
-            )}
-            <pre className="bg-slate-950 border border-slate-800 rounded-lg p-3 text-[11px] font-mono text-cyan-200 overflow-x-auto whitespace-pre-wrap">
-              {patch.commands}
-            </pre>
-          </div>
-        )}
       </div>
-    </div>
     </div>
   );
 }
