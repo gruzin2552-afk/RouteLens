@@ -97,27 +97,14 @@ The format (`MikroTik` / `iptables` / `nftables` / `UFW`) is detected automatica
                                                    └─ transit   ──► FILTER (forward) ─► NAT (srcnat / masquerade)
 ```
 
-## Quick Start (Local)
+## Local & Self-Hosting
 
 ```bash
+git clone https://github.com/gruzin2552-afk/RouteLens.git
+cd RouteLens
 npm install
 npm test
 npm run build
-npm run dev
 ```
 
-## Deploy to GitHub Pages (Free)
-
-1. Create an empty repository on GitHub (e.g., `routelens`).
-2. Push your code:
-   ```bash
-   git remote add origin https://github.com/<USERNAME>/routelens.git
-   git push -u origin main
-   ```
-3. Go to **Settings → Pages → Source: GitHub Actions**.
-
-The included workflow [.github/workflows/deploy.yml](.github/workflows/deploy.yml) automatically runs tests, builds `./dist`, and deploys it.
-
-## Deploy to Cloudflare Pages (No Git)
-
-Run `npm run build` and drag-and-drop the `dist/` folder into **Cloudflare Dashboard → Workers & Pages → Create → Pages → Upload assets**.
+Serve the static `dist/` folder with any web server (e.g., Nginx) for air-gapped or internal networks. For development, run `npm run dev`.

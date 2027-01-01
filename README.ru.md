@@ -97,27 +97,14 @@
                                                   └─ транзитом ──► FILTER (forward) ─► NAT (srcnat / masquerade)
 ```
 
-## Локальный запуск
+## Локальный запуск и Self-Hosting
 
 ```bash
+git clone https://github.com/gruzin2552-afk/RouteLens.git
+cd RouteLens
 npm install
 npm test
 npm run build
-npm run dev
 ```
 
-## Деплой на GitHub Pages (бесплатно)
-
-1. Создай пустой репозиторий на GitHub (например, `routelens`).
-2. Отправь код:
-   ```bash
-   git remote add origin https://github.com/<USERNAME>/routelens.git
-   git push -u origin main
-   ```
-3. В настройках репозитория выбери **Settings → Pages → Source: GitHub Actions**.
-
-Workflow [.github/workflows/deploy.yml](.github/workflows/deploy.yml) автоматически прогонит тесты, соберёт `dist/` и выложит сайт в интернет.
-
-## Деплой на Cloudflare Pages (без Git)
-
-Выполни `npm run build` и перетащи папку `dist/` в **Cloudflare Dashboard → Workers & Pages → Create → Pages → Upload assets**.
+Готовую статическую папку `dist/` можно положить на любой веб-сервер (например, Nginx) для работы в закрытой корпоративной сети. Для разработки используй `npm run dev`.
