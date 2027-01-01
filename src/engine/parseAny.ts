@@ -7,8 +7,8 @@ import type { FirewallFormat, ParsedConfig } from './types';
 export function detectFirewallFormat(text: string): FirewallFormat {
   const sample = text.trim();
   if (
-    /\/ip\s+firewall/i.test(sample) ||
-    /\/interface\s+list/i.test(sample) ||
+    /\/ip[\s/]+firewall/i.test(sample) ||
+    /\/interface[\s/]+list/i.test(sample) ||
     /\bchain=(input|forward|dstnat|srcnat)\b/i.test(sample)
   ) {
     return 'mikrotik';

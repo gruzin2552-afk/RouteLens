@@ -12,7 +12,10 @@ function splitLogicalLines(text: string): string[] {
       continue;
     }
     if (trimmedRight.endsWith('\\')) {
-      buffer += trimmedRight.slice(0, -1).trimStart() + ' ';
+      // Убираем только завершающий `\`, сохраняя пробел перед ним (если был).
+      // Лишний пробел не добавляем — в RouterOS 7 перенос бывает сразу после `=` или внутри слова!
+      const piece = buffer ? trimmedRight.slice(0, -1).trimStart() : trimmedRight.slice(0, -1).trimStart();
+      buffer += piece;
     } else {
       buffer += trimmedRight.trimStart();
       if (buffer.trim() && !buffer.trim().startsWith('#')) {
@@ -28,7 +31,7 @@ function splitLogicalLines(text: string): string[] {
 }
 
 /**
- * Токенизирует `key=value` с поддержкой кавычек и экранирования `\"`.
+ * Токенизирует `key=value` с поддержкой кавычек, экранирования `\"` и `\_` (пробел в RouterOS).
  */
 export function parseKeyValues(input: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -58,7 +61,7 @@ export function parseKeyValues(input: string): Record<string, string> {
       while (i < len && input[i] !== '"') {
         if (input[i] === '\\' && i + 1 < len) {
           i++;
-          value += input[i];
+          value += input[i] === '_' ? ' ' : input[i];
         } else {
           value += input[i];
         }
@@ -66,9 +69,15 @@ export function parseKeyValues(input: string): Record<string, string> {
       }
       if (i < len && input[i] === '"') i++; // закрывающая кавычка
     } else {
-      const valStart = i;
-      while (i < len && !/\s/.test(input[i])) i++;
-      value = input.slice(valStart, i);
+      while (i < len && !/\s/.test(input[i])) {
+        if (input[i] === '\\' && i + 1 < len) {
+          i++;
+          value += input[i] === '_' ? ' ' : input[i];
+        } else {
+          value += input[i];
+        }
+        i++;
+      }
     }
 
     if (key) {
@@ -142,6 +151,12 @@ export function buildRuleFromParams(
     }
   }
 
+  let dstAddressType: string | undefined = params['dst-address-type']?.toLowerCase();
+  if (dstAddressType && dstAddressType !== 'local' && dstAddressType !== '!local') {
+    unsupported['dst-address-type'] = params['dst-address-type'];
+    dstAddressType = undefined;
+  }
+
   return {
     id: customId ?? `${table}-${index}`,
     table,
@@ -165,12 +180,31 @@ export function buildRuleFromParams(
     connectionState: params['connection-state']?.toLowerCase(),
     connectionNatState: params['connection-nat-state']?.toLowerCase(),
     ipsecPolicy: params['ipsec-policy']?.toLowerCase(),
-    dstAddressType: params['dst-address-type']?.toLowerCase(),
+    dstAddressType,
     toAddresses: params['to-addresses'],
     toPorts: params['to-ports'],
     jumpTarget: params['jump-target'],
     unsupportedMatchers: Object.keys(unsupported).length > 0 ? unsupported : undefined,
+    rawParams: { ...params },
   };
+}
+
+function normalizeSlashPath(line: string): string {
+  if (!line.startsWith('/')) return line;
+  const firstSpace = line.search(/\s/);
+  const pathPart = firstSpace === -1 ? line : line.slice(0, firstSpace);
+  const rest = firstSpace === -1 ? '' : line.slice(firstSpace);
+  // /ip/firewall/filter -> /ip firewall filter
+  if (pathPart.indexOf('/', 1) !== -1) {
+    const normalized = '/' + pathPart.slice(1).split('/').filter(Boolean).join(' ');
+    return normalized + rest;
+  }
+  return line;
+}
+
+function extractSectionName(line: string): string {
+  const m = line.match(/^(\/[a-z0-9-]+(?:\s+(?!add\b|set\b|remove\b|print\b|enable\b|disable\b)[a-z0-9-]+)*)/i);
+  return m ? m[1] : line.split(/\s+/)[0];
 }
 
 const KNOWN_SECTIONS = [
@@ -200,14 +234,20 @@ export function parseRouterOsConfig(text: string): ParsedConfig {
     parseWarnings: [],
   };
 
+  const ignoredSections: string[] = [];
   const lines = splitLogicalLines(text);
   let currentSection = '';
 
-  for (const line of lines) {
+  for (const rawLogicalLine of lines) {
+    const line = normalizeSlashPath(rawLogicalLine);
     // Определение секции
     if (line.startsWith('/')) {
       const matchedSection = KNOWN_SECTIONS.find((s) => line === s || line.startsWith(s + ' '));
       if (!matchedSection) {
+        const secName = extractSectionName(line);
+        if (secName && !ignoredSections.includes(secName)) {
+          ignoredSections.push(secName);
+        }
         currentSection = '';
         continue;
       }
@@ -238,6 +278,10 @@ export function parseRouterOsConfig(text: string): ParsedConfig {
     if (currentSection && line.startsWith('add ')) {
       processAdd(currentSection, line.slice(4), line, config);
     }
+  }
+
+  if (ignoredSections.length > 0) {
+    config.ignoredSections = ignoredSections;
   }
 
   // Сортируем интерфейсы для аккуратного отображения (ether1/WAN первыми или как добавлены)

@@ -89,6 +89,7 @@ export function auditConfig(config: ParsedConfig, locale: Locale = 'ru'): AuditF
       dstPort: probe.dstPort,
       inInterface: wan.iface,
       connectionState: 'new',
+      forceRouteType: 'input',
     };
     const res = simulatePacket(config, packet, locale);
     if (res.verdict === 'ACCEPT') {
@@ -178,11 +179,30 @@ export function auditConfig(config: ParsedConfig, locale: Locale = 'ru'): AuditF
         !r.dstAddress &&
         !r.srcAddressList &&
         !r.dstAddressList &&
+        !r.connectionState &&
+        !r.connectionNatState &&
         !r.ipsecPolicy &&
         !r.dstAddressType &&
         !r.unsupportedMatchers
     );
     if (!hasCatchAllDrop) {
+      let forwardProbe: TestPacket | undefined;
+      if (chain === 'forward') {
+        forwardProbe = {
+          srcIp: '203.0.113.55',
+          dstIp: '192.168.88.10',
+          protocol: 'tcp',
+          srcPort: 54322,
+          dstPort: 3389,
+          inInterface: wan.iface,
+          connectionState: 'new',
+          forceRouteType: 'forward',
+        };
+        const fwdRes = simulatePacket(config, forwardProbe, locale);
+        if (fwdRes.verdict !== 'ACCEPT') {
+          continue;
+        }
+      }
       findings.push({
         id: `no-drop-${chain}`,
         severity: 'warning',
@@ -195,6 +215,7 @@ export function auditConfig(config: ParsedConfig, locale: Locale = 'ru'): AuditF
         recommendation: en
           ? `Add a drop rule at the end of ${chain} (e.g. drop !LAN in input, or non-DSTNAT new traffic from WAN in forward).`
           : `Добавь в конец цепочки ${chain} правило drop (например, для !LAN в input или invalid/не-dstnat из WAN в forward).`,
+        probePacket: forwardProbe,
       });
     }
   }
@@ -245,6 +266,40 @@ export function auditConfig(config: ParsedConfig, locale: Locale = 'ru'): AuditF
         ? 'These rules are flagged as UNSUPPORTED and skipped in simulation instead of matching blindly. Verify them manually.'
         : 'Эти правила помечаются как UNSUPPORTED и пропускаются при симуляции вместо слепого совпадения. Проверь их вручную.',
       ruleIds: unsupportedRules.map((r) => r.id),
+    });
+  }
+
+  // 6. Нет /ip address в конфиге MikroTik (например, DHCP-клиент)
+  if (config.format === 'mikrotik' && config.routerAddresses.length === 0) {
+    findings.push({
+      id: 'no-router-addresses',
+      severity: 'info',
+      title: en
+        ? 'No /ip address entries found (DHCP router?)'
+        : 'В конфиге нет /ip address (роутер по DHCP?)',
+      description: en
+        ? 'Without router IP addresses, manual packet tests cannot automatically tell input vs forward. Built-in management probes force input.'
+        : 'Без IP-адресов роутера ручные тесты пакетов не отличают input от forward автоматически. Встроенные пробы управления принудительно идут в input.',
+      recommendation: en
+        ? 'Include /ip address or add placeholder addresses for accurate manual routing decisions.'
+        : 'Добавь секцию /ip address или тестовые IP для точной ручной трассировки.',
+    });
+  }
+
+  // 7. Проигнорированные секции конфига
+  if (config.ignoredSections && config.ignoredSections.length > 0) {
+    findings.push({
+      id: 'ignored-sections',
+      severity: 'info',
+      title: en
+        ? `Ignored config sections: ${config.ignoredSections.length}`
+        : `Проигнорированные секции конфига: ${config.ignoredSections.length}`,
+      description: en
+        ? `Not analyzed yet: ${config.ignoredSections.join(', ')}. Note: disabled services in /ip service are not checked, so an audit finding may refer to a port whose service is disabled.`
+        : `Пока не анализируются: ${config.ignoredSections.join(', ')}. Обрати внимание: /ip service не проверяется, поэтому аудит может отметить порт, сервис которого отключён.`,
+      recommendation: en
+        ? 'Review ignored sections manually (especially /ip service, /ipv6 firewall, /ip firewall mangle, and static routes).'
+        : 'Проверь проигнорированные секции вручную (особенно /ip service, /ipv6 firewall, /ip firewall mangle и маршруты).',
     });
   }
 

@@ -141,7 +141,8 @@ add action=drop chain=forward in-interface-list=WAN`);
       inInterface: 'ether1',
       connectionState: 'new',
     });
-    expect(res.verdict).toBe('DROP');
+    expect(res.verdict).toBe('UNKNOWN');
+    expect(res.provisionalVerdict).toBe('DROP');
     expect(res.unsupportedRulesEncountered).toHaveLength(1);
     const filterStage = res.stages.find((s) => s.id === 'filter')!;
     expect(filterStage.steps[0].status).toBe('UNSUPPORTED');

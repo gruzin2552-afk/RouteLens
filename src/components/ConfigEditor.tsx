@@ -258,9 +258,19 @@ export function ConfigEditor({ locale, value, onChange, parsed, onReset, onClear
                 MAC-WinBox: {parsed.macWinboxAllowedList}
               </div>
             )}
+            {parsed.format === 'mikrotik' && parsed.routerAddresses.length === 0 && (
+              <div className="text-[10px] text-amber-400 pt-0.5">{t.noRouterIpsHint}</div>
+            )}
           </div>
         </div>
       </div>
+
+      {parsed.ignoredSections && parsed.ignoredSections.length > 0 && (
+        <div className="text-[11px] bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-400">
+          <span className="font-semibold text-amber-400">{t.ignoredSectionsLabel}</span>{' '}
+          <span className="font-mono">{parsed.ignoredSections.join(', ')}</span>
+        </div>
+      )}
     </div>
   );
 }

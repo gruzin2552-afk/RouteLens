@@ -61,7 +61,7 @@ export const TRANSLATIONS = {
     maskIpTitle: 'Заменить реальные публичные IP на тестовые RFC 5737',
     maskNotFound: 'Публичных IP для замены не найдено (RFC 5737 и локальные адреса сохранены).',
     maskDone: (n: number) =>
-      `Замаскировано публичных IP: ${n}. Теперь конфиг безопасен для отправки в чат или на форум.`,
+      `Замаскировано публичных IP: ${n}. Внимание: серийные номера, software-id, логины и комментарии не тронуты — проверь их вручную перед публикацией.`,
     undo: 'Отменить',
     copy: 'Копия',
     copied: 'Готово',
@@ -99,6 +99,10 @@ export const TRANSLATIONS = {
     verdictAccept: 'ACCEPTED (Пакет разрешён)',
     verdictDrop: 'DROPPED (Пакет отброшен)',
     verdictReject: 'REJECTED (Пакет отклонён)',
+    verdictUnknown: (prov?: string) =>
+      `UNKNOWN (Неопределённый вердикт${prov ? `, предварительно: ${prov}` : ''})`,
+    ignoredSectionsLabel: 'Проигнорировано секций:',
+    noRouterIpsHint: 'Нет /ip address — пробы управления принудительно идут в input.',
     chainLabel: 'Цепочка:',
     defaultAccept: 'Политика по умолчанию (ACCEPT)',
     defaultDrop: 'Политика по умолчанию (DROP)',
@@ -176,7 +180,7 @@ export const TRANSLATIONS = {
     maskIpTitle: 'Replace real public IPs with RFC 5737 test addresses',
     maskNotFound: 'No public IPs found to mask (RFC 5737 and private addresses kept).',
     maskDone: (n: number) =>
-      `Masked ${n} public IP(s). The config is now safe to share in chats or forums.`,
+      `Masked ${n} public IP(s). Note: serial numbers, software IDs, usernames, and comments are NOT masked — review them before sharing.`,
     undo: 'Undo',
     copy: 'Copy',
     copied: 'Copied',
@@ -214,6 +218,10 @@ export const TRANSLATIONS = {
     verdictAccept: 'ACCEPTED (Packet allowed)',
     verdictDrop: 'DROPPED (Packet dropped)',
     verdictReject: 'REJECTED (Packet rejected)',
+    verdictUnknown: (prov?: string) =>
+      `UNKNOWN (Uncertain verdict${prov ? `, provisional: ${prov}` : ''})`,
+    ignoredSectionsLabel: 'Ignored sections:',
+    noRouterIpsHint: 'No /ip address found — management probes are forced to input.',
     chainLabel: 'Chain:',
     defaultAccept: 'Default policy (ACCEPT)',
     defaultDrop: 'Default policy (DROP)',

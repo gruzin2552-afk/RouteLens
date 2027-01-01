@@ -37,6 +37,7 @@ export function buildDefaultProbes(config: ParsedConfig, locale: Locale = 'ru'):
               dstPort: 8291,
               inInterface: lan.iface,
               connectionState: 'new',
+              forceRouteType: 'input',
             },
           },
           {
@@ -51,6 +52,7 @@ export function buildDefaultProbes(config: ParsedConfig, locale: Locale = 'ru'):
               dstPort: 22,
               inInterface: lan.iface,
               connectionState: 'new',
+              forceRouteType: 'input',
             },
           },
           {
@@ -65,6 +67,7 @@ export function buildDefaultProbes(config: ParsedConfig, locale: Locale = 'ru'):
               dstPort: 443,
               inInterface: lan.iface,
               connectionState: 'new',
+              forceRouteType: 'forward',
             },
           },
           {
@@ -79,6 +82,7 @@ export function buildDefaultProbes(config: ParsedConfig, locale: Locale = 'ru'):
               dstPort: 8291,
               inInterface: wan.iface,
               connectionState: 'new',
+              forceRouteType: 'input',
             },
           },
           {
@@ -93,6 +97,7 @@ export function buildDefaultProbes(config: ParsedConfig, locale: Locale = 'ru'):
               dstPort: 53,
               inInterface: wan.iface,
               connectionState: 'new',
+              forceRouteType: 'input',
             },
           },
         ]
@@ -239,14 +244,21 @@ export function runPreFlight(
     const beforeOk =
       probe.expectedVerdict === 'ACCEPT'
         ? before.verdict === 'ACCEPT'
-        : before.verdict !== 'ACCEPT';
+        : before.verdict !== 'ACCEPT' && before.verdict !== 'UNKNOWN';
     const afterOk =
       probe.expectedVerdict === 'ACCEPT'
         ? after.verdict === 'ACCEPT'
-        : after.verdict !== 'ACCEPT';
+        : after.verdict !== 'ACCEPT' && after.verdict !== 'UNKNOWN';
 
     let status: 'REGRESSION' | 'IMPROVEMENT' | 'UNCHANGED' = 'UNCHANGED';
-    let details = en ? `Unchanged (${after.verdict})` : `Без изменений (${after.verdict})`;
+    let details =
+      after.verdict === 'UNKNOWN'
+        ? en
+          ? `UNKNOWN (provisional: ${after.provisionalVerdict ?? '?'}) — an UNSUPPORTED rule could change the result.`
+          : `UNKNOWN (предварительно: ${after.provisionalVerdict ?? '?'}) — правило UNSUPPORTED может изменить результат.`
+        : en
+        ? `Unchanged (${after.verdict})`
+        : `Без изменений (${after.verdict})`;
 
     if (beforeOk && !afterOk) {
       status = 'REGRESSION';

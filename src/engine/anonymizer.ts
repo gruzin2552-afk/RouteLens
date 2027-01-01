@@ -11,9 +11,16 @@ function isPrivateIp(a: number, b: number): boolean {
   return false;
 }
 
+function isSubnetMask(a: number, b: number, c: number, d: number): boolean {
+  const num = (((a << 24) | (b << 16) | (c << 8) | d) >>> 0);
+  if (num === 0 || num === 0xffffffff) return true;
+  // Смежные старшие единицы: инверсия + 1 является степенью двойки
+  const inv = (~num) >>> 0;
+  return (inv & (inv + 1)) === 0;
+}
+
 function isProtectedIp(a: number, b: number, c: number, d: number): boolean {
-  if (a === 0 && b === 0 && c === 0 && d === 0) return true;
-  if (a === 255 && b === 255 && c === 255 && d === 255) return true;
+  if (isSubnetMask(a, b, c, d)) return true;
   if (a === 127) return true; // loopback
   if (a === 192 && b === 0 && c === 2) return true; // RFC 5737 TEST-NET-1
   if (a === 198 && b === 51 && c === 100) return true; // RFC 5737 TEST-NET-2

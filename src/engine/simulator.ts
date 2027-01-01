@@ -58,13 +58,31 @@ function matchAddressList(config: ParsedConfig, ip: string, spec: string): boole
   return negate ? !hit : hit;
 }
 
+function matchProtocol(proto: string, spec: string): boolean {
+  let trimmed = spec.toLowerCase().trim();
+  let negate = false;
+  if (trimmed.startsWith('!')) {
+    negate = true;
+    trimmed = trimmed.slice(1).trim();
+  }
+  if (trimmed === 'all') return !negate;
+  const hit = proto.toLowerCase() === trimmed;
+  return negate ? !hit : hit;
+}
+
 function matchConnectionState(state: string, spec: string): boolean {
-  const states = spec
-    .toLowerCase()
+  let trimmed = spec.toLowerCase().trim();
+  let negate = false;
+  if (trimmed.startsWith('!')) {
+    negate = true;
+    trimmed = trimmed.slice(1).trim();
+  }
+  const states = trimmed
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  return states.includes(state.toLowerCase());
+  const hit = states.includes(state.toLowerCase());
+  return negate ? !hit : hit;
 }
 
 function matchNatState(isDstNatted: boolean, spec: string): boolean {
@@ -97,7 +115,7 @@ function matchDstAddressType(config: ParsedConfig, dstIp: string, spec: string):
     matchIpSpec(dstIp, '127.0.0.0/8');
   if (norm === 'local') return isLocal;
   if (norm === '!local') return !isLocal;
-  return true;
+  return false;
 }
 
 function formatUnsupportedStep(rule: FirewallRule, locale: Locale): RuleEvalStep {
@@ -146,7 +164,7 @@ function evaluateRule(
         : `out-interface-list=${rule.outInterfaceList} не включает ${outInterface ?? '—'}`
     );
   }
-  if (rule.protocol && rule.protocol !== 'all' && rule.protocol !== pkt.protocol) {
+  if (rule.protocol && !matchProtocol(pkt.protocol, rule.protocol)) {
     reasons.push(`protocol=${rule.protocol} ≠ ${pkt.protocol}`);
   }
   if (rule.srcAddress && !matchIpSpec(pkt.srcIp, rule.srcAddress)) {
@@ -233,16 +251,30 @@ function evaluateRule(
 }
 
 function decideOutInterface(config: ParsedConfig, pkt: TestPacket): string | undefined {
-  // Если dstIp попадает в локальную подсеть одного из интерфейсов роутера
   for (const addr of config.routerAddresses) {
     if (matchIpSpec(pkt.dstIp, addr.cidr)) {
       return addr.interface;
     }
   }
-  // Иначе предполагаем маршрут по умолчанию через первый WAN-интерфейс
   const wanList = config.interfaceLists['WAN'] ?? [];
   if (wanList.length > 0) return wanList[0];
   return config.interfaces.find((i) => i !== pkt.inInterface) ?? config.interfaces[0];
+}
+
+function couldRuleAffectVerdict(
+  rule: FirewallRule,
+  finalVerdict: 'ACCEPT' | 'DROP' | 'REJECT'
+): boolean {
+  if (rule.table === 'nat') {
+    // Любое неподдерживаемое правило в dstnat может изменить маршрут (input <-> forward) и вердикт
+    return rule.chain === 'dstnat' || rule.action === 'jump';
+  }
+  if (rule.action === 'jump' || rule.action === 'return') return true;
+  if (rule.action === 'accept') return finalVerdict !== 'ACCEPT';
+  if (rule.action === 'drop' || rule.action === 'reject' || rule.action === 'tarpit') {
+    return finalVerdict === 'ACCEPT';
+  }
+  return false;
 }
 
 export function simulatePacket(
@@ -257,54 +289,79 @@ export function simulatePacket(
   const unsupportedRulesEncountered: FirewallRule[] = [];
   let isDstNatted = false;
 
-  // 1. RAW (prerouting)
+  // 1. RAW (prerouting) с поддержкой jump/return
   const rawSteps: RuleEvalStep[] = [];
   let rawDropped: FirewallRule | undefined;
-  for (const rule of config.rules.raw.filter((r) => r.chain === 'prerouting')) {
-    if (rule.disabled) {
+  const runRawChain = (chainName: string, depth: number): boolean => {
+    if (depth > 5) return false;
+    for (const rule of config.rules.raw.filter((r) => r.chain === chainName)) {
+      if (rule.disabled) {
+        rawSteps.push({
+          rule,
+          status: 'DISABLED',
+          reasons: [en ? 'Rule disabled (disabled=yes)' : 'Правило отключено (disabled=yes)'],
+        });
+        continue;
+      }
+      if (rule.unsupportedMatchers) {
+        rawSteps.push(formatUnsupportedStep(rule, locale));
+        unsupportedRulesEncountered.push(rule);
+        continue;
+      }
+      const ev = evaluateRule(config, rule, pkt, undefined, false, locale);
+      if (!ev.matched) {
+        rawSteps.push({ rule, status: 'SKIP', reasons: ev.reasons });
+        continue;
+      }
+      if (rule.action === 'drop') {
+        rawSteps.push({
+          rule,
+          status: 'MATCH',
+          reasons: ev.reasons,
+          effect: en ? 'Packet dropped in RAW' : 'Пакет отброшен в RAW',
+        });
+        rawDropped = rule;
+        return true;
+      }
+      if (rule.action === 'accept') {
+        rawSteps.push({
+          rule,
+          status: 'MATCH',
+          reasons: ev.reasons,
+          effect: en ? 'Exit RAW → continue' : 'Выход из RAW → дальше',
+        });
+        return true;
+      }
+      if (rule.action === 'jump' && rule.jumpTarget) {
+        rawSteps.push({
+          rule,
+          status: 'MATCH_PASSTHROUGH',
+          reasons: ev.reasons,
+          effect: en ? `Jump to chain ${rule.jumpTarget}` : `Переход в цепочку ${rule.jumpTarget}`,
+        });
+        if (runRawChain(rule.jumpTarget, depth + 1)) return true;
+        continue;
+      }
+      if (rule.action === 'return') {
+        rawSteps.push({
+          rule,
+          status: 'MATCH_PASSTHROUGH',
+          reasons: ev.reasons,
+          effect: en ? 'Return from chain' : 'Возврат из цепочки',
+        });
+        return false;
+      }
       rawSteps.push({
         rule,
-        status: 'DISABLED',
-        reasons: [en ? 'Rule disabled (disabled=yes)' : 'Правило отключено (disabled=yes)'],
-      });
-      continue;
-    }
-    if (rule.unsupportedMatchers) {
-      rawSteps.push(formatUnsupportedStep(rule, locale));
-      unsupportedRulesEncountered.push(rule);
-      continue;
-    }
-    const ev = evaluateRule(config, rule, pkt, undefined, false, locale);
-    if (!ev.matched) {
-      rawSteps.push({ rule, status: 'SKIP', reasons: ev.reasons });
-      continue;
-    }
-    if (rule.action === 'drop') {
-      rawSteps.push({
-        rule,
-        status: 'MATCH',
+        status: 'MATCH_PASSTHROUGH',
         reasons: ev.reasons,
-        effect: en ? 'Packet dropped in RAW' : 'Пакет отброшен в RAW',
+        effect: en ? `Action ${rule.action} (pass-through)` : `Действие ${rule.action} (пакет идёт дальше)`,
       });
-      rawDropped = rule;
-      break;
     }
-    if (rule.action === 'accept') {
-      rawSteps.push({
-        rule,
-        status: 'MATCH',
-        reasons: ev.reasons,
-        effect: en ? 'Exit RAW → continue' : 'Выход из RAW → дальше',
-      });
-      break;
-    }
-    rawSteps.push({
-      rule,
-      status: 'MATCH_PASSTHROUGH',
-      reasons: ev.reasons,
-      effect: en ? `Action ${rule.action} (pass-through)` : `Действие ${rule.action} (пакет идёт дальше)`,
-    });
-  }
+    return false;
+  };
+  runRawChain('prerouting', 0);
+
   stages.push({
     id: 'raw',
     title: 'RAW (prerouting)',
@@ -318,8 +375,10 @@ export function simulatePacket(
   });
 
   if (rawDropped) {
+    const ambiguous = unsupportedRulesEncountered.some((r) => couldRuleAffectVerdict(r, 'DROP'));
     return {
-      verdict: 'DROP',
+      verdict: ambiguous ? 'UNKNOWN' : 'DROP',
+      provisionalVerdict: ambiguous ? 'DROP' : undefined,
       routeType: 'input',
       decidingRule: rawDropped,
       originalPacket,
@@ -331,63 +390,88 @@ export function simulatePacket(
     };
   }
 
-  // 2. NAT (dstnat)
+  // 2. NAT (dstnat) с поддержкой jump/return
   const dstNatSteps: RuleEvalStep[] = [];
   let dstNatSummary = en ? 'No changes' : 'Без изменений';
-  for (const rule of config.rules.nat.filter((r) => r.chain === 'dstnat')) {
-    if (rule.disabled) {
-      dstNatSteps.push({
-        rule,
-        status: 'DISABLED',
-        reasons: [en ? 'Rule disabled (disabled=yes)' : 'Правило отключено (disabled=yes)'],
-      });
-      continue;
-    }
-    if (rule.unsupportedMatchers) {
-      dstNatSteps.push(formatUnsupportedStep(rule, locale));
-      unsupportedRulesEncountered.push(rule);
-      continue;
-    }
-    const ev = evaluateRule(config, rule, pkt, undefined, isDstNatted, locale);
-    if (!ev.matched) {
-      dstNatSteps.push({ rule, status: 'SKIP', reasons: ev.reasons });
-      continue;
-    }
-    if (rule.action === 'dst-nat' || rule.action === 'netmap' || rule.action === 'redirect') {
-      const oldDst = `${pkt.dstIp}${pkt.protocol !== 'icmp' ? `:${pkt.dstPort}` : ''}`;
-      if (rule.action === 'redirect') {
-        const routerAddr = config.routerAddresses.find((a) => a.interface === pkt.inInterface);
-        if (routerAddr) pkt.dstIp = routerAddr.ip;
-      } else if (rule.toAddresses) {
-        pkt.dstIp = rule.toAddresses.split('-')[0].trim();
+  const runDstNatChain = (chainName: string, depth: number): boolean => {
+    if (depth > 5) return false;
+    for (const rule of config.rules.nat.filter((r) => r.chain === chainName)) {
+      if (rule.disabled) {
+        dstNatSteps.push({
+          rule,
+          status: 'DISABLED',
+          reasons: [en ? 'Rule disabled (disabled=yes)' : 'Правило отключено (disabled=yes)'],
+        });
+        continue;
       }
-      if (rule.toPorts && pkt.protocol !== 'icmp') {
-        const p = Number(rule.toPorts.split('-')[0].trim());
-        if (!Number.isNaN(p)) pkt.dstPort = p;
+      if (rule.unsupportedMatchers) {
+        dstNatSteps.push(formatUnsupportedStep(rule, locale));
+        unsupportedRulesEncountered.push(rule);
+        continue;
       }
-      const newDst = `${pkt.dstIp}${pkt.protocol !== 'icmp' ? `:${pkt.dstPort}` : ''}`;
-      isDstNatted = true;
-      natApplied.dstNat = `${oldDst} → ${newDst}`;
-      dstNatSummary = en ? `Forwarded ${natApplied.dstNat}` : `Проброс ${natApplied.dstNat}`;
-      dstNatSteps.push({
-        rule,
-        status: 'MATCH',
-        reasons: ev.reasons,
-        effect: `DST-NAT: ${natApplied.dstNat}`,
-      });
-      break;
+      const ev = evaluateRule(config, rule, pkt, undefined, isDstNatted, locale);
+      if (!ev.matched) {
+        dstNatSteps.push({ rule, status: 'SKIP', reasons: ev.reasons });
+        continue;
+      }
+      if (rule.action === 'dst-nat' || rule.action === 'netmap' || rule.action === 'redirect') {
+        const oldDst = `${pkt.dstIp}${pkt.protocol !== 'icmp' ? `:${pkt.dstPort}` : ''}`;
+        if (rule.action === 'redirect') {
+          const routerAddr = config.routerAddresses.find((a) => a.interface === pkt.inInterface);
+          if (routerAddr) pkt.dstIp = routerAddr.ip;
+        } else if (rule.toAddresses) {
+          pkt.dstIp = rule.toAddresses.split('-')[0].trim();
+        }
+        if (rule.toPorts && pkt.protocol !== 'icmp') {
+          const p = Number(rule.toPorts.split('-')[0].trim());
+          if (!Number.isNaN(p)) pkt.dstPort = p;
+        }
+        const newDst = `${pkt.dstIp}${pkt.protocol !== 'icmp' ? `:${pkt.dstPort}` : ''}`;
+        isDstNatted = true;
+        natApplied.dstNat = `${oldDst} → ${newDst}`;
+        dstNatSummary = en ? `Forwarded ${natApplied.dstNat}` : `Проброс ${natApplied.dstNat}`;
+        dstNatSteps.push({
+          rule,
+          status: 'MATCH',
+          reasons: ev.reasons,
+          effect: `DST-NAT: ${natApplied.dstNat}`,
+        });
+        return true;
+      }
+      if (rule.action === 'accept') {
+        dstNatSteps.push({
+          rule,
+          status: 'MATCH',
+          reasons: ev.reasons,
+          effect: en ? 'No NAT → exit dstnat' : 'Без NAT → выход из dstnat',
+        });
+        return true;
+      }
+      if (rule.action === 'jump' && rule.jumpTarget) {
+        dstNatSteps.push({
+          rule,
+          status: 'MATCH_PASSTHROUGH',
+          reasons: ev.reasons,
+          effect: en ? `Jump to chain ${rule.jumpTarget}` : `Переход в цепочку ${rule.jumpTarget}`,
+        });
+        if (runDstNatChain(rule.jumpTarget, depth + 1)) return true;
+        continue;
+      }
+      if (rule.action === 'return') {
+        dstNatSteps.push({
+          rule,
+          status: 'MATCH_PASSTHROUGH',
+          reasons: ev.reasons,
+          effect: en ? 'Return from chain' : 'Возврат из цепочки',
+        });
+        return false;
+      }
+      dstNatSteps.push({ rule, status: 'MATCH_PASSTHROUGH', reasons: ev.reasons, effect: rule.action });
     }
-    if (rule.action === 'accept') {
-      dstNatSteps.push({
-        rule,
-        status: 'MATCH',
-        reasons: ev.reasons,
-        effect: en ? 'No NAT → exit dstnat' : 'Без NAT → выход из dstnat',
-      });
-      break;
-    }
-    dstNatSteps.push({ rule, status: 'MATCH_PASSTHROUGH', reasons: ev.reasons, effect: rule.action });
-  }
+    return false;
+  };
+  runDstNatChain('dstnat', 0);
+
   stages.push({
     id: 'dstnat',
     title: 'NAT (dstnat)',
@@ -396,9 +480,9 @@ export function simulatePacket(
     steps: dstNatSteps,
   });
 
-  // 3. Routing Decision
+  // 3. Routing Decision (учитываем принудительный forceRouteType для проб управления)
   const isToRouter = config.routerAddresses.some((a) => a.ip === pkt.dstIp);
-  const routeType: 'input' | 'forward' = isToRouter ? 'input' : 'forward';
+  const routeType: 'input' | 'forward' = pkt.forceRouteType ?? (isToRouter ? 'input' : 'forward');
   const outInterface = routeType === 'forward' ? decideOutInterface(config, pkt) : undefined;
   stages.push({
     id: 'routing',
@@ -414,7 +498,7 @@ export function simulatePacket(
     steps: [],
   });
 
-  // 4. FILTER (input или forward) с поддержкой jump (глубина до 5)
+  // 4. FILTER (input или forward) с поддержкой jump/return
   const filterSteps: RuleEvalStep[] = [];
   let filterVerdict: 'ACCEPT' | 'DROP' | 'REJECT' | undefined;
   let decidingRule: FirewallRule | 'IMPLICIT_DEFAULT_ACCEPT' | 'IMPLICIT_DEFAULT_DROP' | undefined;
@@ -533,49 +617,84 @@ export function simulatePacket(
     steps: filterSteps,
   });
 
-  // 5. NAT (srcnat) — только для транзитного разрешённого трафика
+  // 5. NAT (srcnat) — только для транзитного разрешённого трафика (с поддержкой accept-bypass и jump/return)
   if (routeType === 'forward' && filterVerdict === 'ACCEPT') {
     const srcNatSteps: RuleEvalStep[] = [];
     let srcNatSummary = en ? 'No changes' : 'Без изменений';
-    for (const rule of config.rules.nat.filter((r) => r.chain === 'srcnat')) {
-      if (rule.disabled) {
-        srcNatSteps.push({
-          rule,
-          status: 'DISABLED',
-          reasons: [en ? 'Rule disabled (disabled=yes)' : 'Правило отключено (disabled=yes)'],
-        });
-        continue;
-      }
-      if (rule.unsupportedMatchers) {
-        srcNatSteps.push(formatUnsupportedStep(rule, locale));
-        unsupportedRulesEncountered.push(rule);
-        continue;
-      }
-      const ev = evaluateRule(config, rule, pkt, outInterface, isDstNatted, locale);
-      if (!ev.matched) {
-        srcNatSteps.push({ rule, status: 'SKIP', reasons: ev.reasons });
-        continue;
-      }
-      if (rule.action === 'masquerade' || rule.action === 'src-nat') {
-        const oldSrc = pkt.srcIp;
-        if (rule.action === 'masquerade') {
-          const outAddr = config.routerAddresses.find((a) => a.interface === outInterface);
-          if (outAddr) pkt.srcIp = outAddr.ip;
-        } else if (rule.toAddresses) {
-          pkt.srcIp = rule.toAddresses.split('-')[0].trim();
+    const runSrcNatChain = (chainName: string, depth: number): boolean => {
+      if (depth > 5) return false;
+      for (const rule of config.rules.nat.filter((r) => r.chain === chainName)) {
+        if (rule.disabled) {
+          srcNatSteps.push({
+            rule,
+            status: 'DISABLED',
+            reasons: [en ? 'Rule disabled (disabled=yes)' : 'Правило отключено (disabled=yes)'],
+          });
+          continue;
         }
-        natApplied.srcNat = `${oldSrc} → ${pkt.srcIp}`;
-        srcNatSummary = `${rule.action}: ${natApplied.srcNat}`;
-        srcNatSteps.push({
-          rule,
-          status: 'MATCH',
-          reasons: ev.reasons,
-          effect: `SRC-NAT (${rule.action}): ${natApplied.srcNat}`,
-        });
-        break;
+        if (rule.unsupportedMatchers) {
+          srcNatSteps.push(formatUnsupportedStep(rule, locale));
+          unsupportedRulesEncountered.push(rule);
+          continue;
+        }
+        const ev = evaluateRule(config, rule, pkt, outInterface, isDstNatted, locale);
+        if (!ev.matched) {
+          srcNatSteps.push({ rule, status: 'SKIP', reasons: ev.reasons });
+          continue;
+        }
+        if (rule.action === 'accept') {
+          srcNatSummary = en ? 'NAT bypass (accept)' : 'Без NAT (accept)';
+          srcNatSteps.push({
+            rule,
+            status: 'MATCH',
+            reasons: ev.reasons,
+            effect: en ? 'NAT bypass (accept) → stop srcnat' : 'Без NAT (accept) → выход из srcnat',
+          });
+          return true;
+        }
+        if (rule.action === 'masquerade' || rule.action === 'src-nat') {
+          const oldSrc = pkt.srcIp;
+          if (rule.action === 'masquerade') {
+            const outAddr = config.routerAddresses.find((a) => a.interface === outInterface);
+            if (outAddr) pkt.srcIp = outAddr.ip;
+          } else if (rule.toAddresses) {
+            pkt.srcIp = rule.toAddresses.split('-')[0].trim();
+          }
+          natApplied.srcNat = `${oldSrc} → ${pkt.srcIp}`;
+          srcNatSummary = `${rule.action}: ${natApplied.srcNat}`;
+          srcNatSteps.push({
+            rule,
+            status: 'MATCH',
+            reasons: ev.reasons,
+            effect: `SRC-NAT (${rule.action}): ${natApplied.srcNat}`,
+          });
+          return true;
+        }
+        if (rule.action === 'jump' && rule.jumpTarget) {
+          srcNatSteps.push({
+            rule,
+            status: 'MATCH_PASSTHROUGH',
+            reasons: ev.reasons,
+            effect: en ? `Jump to chain ${rule.jumpTarget}` : `Переход в цепочку ${rule.jumpTarget}`,
+          });
+          if (runSrcNatChain(rule.jumpTarget, depth + 1)) return true;
+          continue;
+        }
+        if (rule.action === 'return') {
+          srcNatSteps.push({
+            rule,
+            status: 'MATCH_PASSTHROUGH',
+            reasons: ev.reasons,
+            effect: en ? 'Return from chain' : 'Возврат из цепочки',
+          });
+          return false;
+        }
+        srcNatSteps.push({ rule, status: 'MATCH_PASSTHROUGH', reasons: ev.reasons, effect: rule.action });
       }
-      srcNatSteps.push({ rule, status: 'MATCH_PASSTHROUGH', reasons: ev.reasons, effect: rule.action });
-    }
+      return false;
+    };
+    runSrcNatChain('srcnat', 0);
+
     stages.push({
       id: 'srcnat',
       title: 'NAT (srcnat)',
@@ -585,8 +704,13 @@ export function simulatePacket(
     });
   }
 
+  const ambiguous = unsupportedRulesEncountered.some((r) =>
+    couldRuleAffectVerdict(r, filterVerdict!)
+  );
+
   return {
-    verdict: filterVerdict,
+    verdict: ambiguous ? 'UNKNOWN' : filterVerdict,
+    provisionalVerdict: ambiguous ? filterVerdict : undefined,
     routeType,
     decidingRule,
     originalPacket,

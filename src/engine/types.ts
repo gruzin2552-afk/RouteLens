@@ -30,6 +30,7 @@ export interface FirewallRule {
   toPorts?: string;
   jumpTarget?: string;
   unsupportedMatchers?: Record<string, string>;
+  rawParams?: Record<string, string>;
 }
 
 export interface RouterAddress {
@@ -57,6 +58,7 @@ export interface ParsedConfig {
   routerAddresses: RouterAddress[];
   addressLists: Record<string, AddressListEntry[]>;
   macWinboxAllowedList?: string;
+  ignoredSections?: string[];
   rules: {
     raw: FirewallRule[];
     nat: FirewallRule[];
@@ -74,6 +76,7 @@ export interface TestPacket {
   inInterface: string;
   connectionState: 'new' | 'established' | 'related' | 'invalid';
   ipsec?: 'none' | 'in' | 'out';
+  forceRouteType?: 'input' | 'forward';
 }
 
 export interface RuleEvalStep {
@@ -92,7 +95,8 @@ export interface StageTrace {
 }
 
 export interface SimulationResult {
-  verdict: 'ACCEPT' | 'DROP' | 'REJECT';
+  verdict: 'ACCEPT' | 'DROP' | 'REJECT' | 'UNKNOWN';
+  provisionalVerdict?: 'ACCEPT' | 'DROP' | 'REJECT';
   routeType: 'input' | 'forward';
   decidingRule?: FirewallRule | 'IMPLICIT_DEFAULT_ACCEPT' | 'IMPLICIT_DEFAULT_DROP';
   originalPacket: TestPacket;
@@ -126,8 +130,8 @@ export interface PreFlightProbeResult {
   id: string;
   label: string;
   expectedVerdict: 'ACCEPT' | 'DROP';
-  beforeVerdict: 'ACCEPT' | 'DROP' | 'REJECT';
-  afterVerdict: 'ACCEPT' | 'DROP' | 'REJECT';
+  beforeVerdict: 'ACCEPT' | 'DROP' | 'REJECT' | 'UNKNOWN';
+  afterVerdict: 'ACCEPT' | 'DROP' | 'REJECT' | 'UNKNOWN';
   status: 'REGRESSION' | 'IMPROVEMENT' | 'UNCHANGED';
   details: string;
   probePacket: TestPacket;

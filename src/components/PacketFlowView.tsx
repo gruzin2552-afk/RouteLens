@@ -47,6 +47,8 @@ export function PacketFlowView({ locale, result }: PacketFlowViewProps) {
                 ? t.verdictAccept
                 : result.verdict === 'DROP'
                 ? t.verdictDrop
+                : result.verdict === 'UNKNOWN'
+                ? t.verdictUnknown(result.provisionalVerdict)
                 : t.verdictReject}
             </div>
             <div className="text-xs opacity-90 font-mono mt-0.5">
