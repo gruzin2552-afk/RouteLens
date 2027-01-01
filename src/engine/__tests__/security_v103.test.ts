@@ -65,7 +65,7 @@ describe('v1.0.3 security audit fixes', () => {
       expect(patch.commands).toContain('-m multiport --dports 80,443');
       expect(patch.commands).toContain('-m conntrack --ctstate NEW,ESTABLISHED');
       expect(patch.commands).toContain('-m comment --comment "Allow web"');
-      expect(patch.commands).toContain('-t nat -I PREROUTING 1');
+      expect(patch.commands).toContain('-t nat -A PREROUTING');
       expect(patch.commands).toContain('-j DNAT --to-destination 10.0.0.5:443');
       expect(patch.commands).toContain('-t nat -A POSTROUTING');
       expect(patch.commands).toContain('-j SNAT --to-source 198.51.100.10');
@@ -128,7 +128,7 @@ describe('v1.0.3 security audit fixes', () => {
       });
 
       const patch = generateSafePatch(base, mod, 'en');
-      expect(patch.commands).toContain('sudo nft insert rule ip nat prerouting');
+      expect(patch.commands).toContain('sudo nft add rule ip nat prerouting');
       expect(patch.commands).toContain('iifname "eth0"');
       expect(patch.commands).toContain('ip daddr 198.51.100.10');
       expect(patch.commands).toContain('dnat to 10.0.0.5:8443');

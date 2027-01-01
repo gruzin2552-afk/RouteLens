@@ -49,13 +49,13 @@ export function parseNftablesConfig(text: string): ParsedConfig {
     if (!line || line.startsWith('#')) continue;
 
     // table inet filter {
-    const tableMatch = line.match(/^table\s+(inet|ip|ip6)\s+(\S+)/i);
+    const tableMatch = line.match(/^table\s+(inet|ip|ip6|arp|bridge|netdev)\s+(\S+)/i);
     if (tableMatch) {
       currentFamily = tableMatch[1].toLowerCase();
       currentTableName = tableMatch[2].replace(/\{$/, '');
-      if (currentFamily === 'ip6') {
+      if (currentFamily !== 'inet' && currentFamily !== 'ip') {
         inIgnoredFamily = true;
-        const sec = `table ip6 ${currentTableName}`;
+        const sec = `table ${currentFamily} ${currentTableName}`;
         if (!ignoredSections.includes(sec)) ignoredSections.push(sec);
       } else {
         inIgnoredFamily = false;
@@ -249,7 +249,11 @@ export function parseNftablesConfig(text: string): ParsedConfig {
     }
 
     // Действия
-    if (
+    if (/\bvmap\b/i.test(line)) {
+      rule.action = 'jump';
+      unsupported['nft-vmap'] = line;
+      residual = '';
+    } else if (
       consume(/\bdnat\s+to\s+([^\s:;]+)(?::(\d+))?/i, (m) => {
         rule.action = 'dst-nat';
         rule.toAddresses = m[1];
@@ -267,9 +271,17 @@ export function parseNftablesConfig(text: string): ParsedConfig {
     } else if (consume(/\bmasquerade\b/i, () => { rule.action = 'masquerade'; })) {
       // handled
     } else if (
+      consume(/\bgoto\s+(\S+)/i, (m) => {
+        rule.action = 'jump';
+        rule.jumpTarget = m[1].replace(/;$/, '');
+        unsupported['nft-goto'] = rule.jumpTarget;
+      })
+    ) {
+      // handled
+    } else if (
       consume(/\bjump\s+(\S+)/i, (m) => {
         rule.action = 'jump';
-        rule.jumpTarget = m[1];
+        rule.jumpTarget = m[1].replace(/;$/, '');
       })
     ) {
       // handled
